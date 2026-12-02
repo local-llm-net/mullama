@@ -2,8 +2,8 @@
 
 [![npm](https://img.shields.io/npm/v/mullama)](https://www.npmjs.com/package/mullama)
 [![npm downloads](https://img.shields.io/npm/dm/mullama)](https://www.npmjs.com/package/mullama)
-[![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue.svg)](https://github.com/cognisoc/mullama/blob/main/LICENSE)
-[![CI](https://img.shields.io/github/actions/workflow/status/cognisoc/mullama/ci.yml?branch=main&label=CI)](https://github.com/cognisoc/mullama/actions)
+[![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue.svg)](https://github.com/local-llm-net/mullama/blob/main/LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/local-llm-net/mullama/ci.yml?branch=main&label=CI)](https://github.com/local-llm-net/mullama/actions)
 
 ## What is Mullama for Node.js?
 
@@ -304,7 +304,7 @@ Yes, via the underlying `llama.cpp` grammar-constrained sampling. The high-level
 
 ### Where do I report bugs?
 
-[GitHub Issues](https://github.com/cognisoc/mullama/issues). For usage questions, [Discussions](https://github.com/cognisoc/mullama/discussions).
+[GitHub Issues](https://github.com/local-llm-net/mullama/issues). For usage questions, [Discussions](https://github.com/local-llm-net/mullama/discussions).
 
 ## Other language bindings
 

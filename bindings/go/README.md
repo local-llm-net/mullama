@@ -2,8 +2,8 @@
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/cognisoc/mullama.svg)](https://pkg.go.dev/github.com/cognisoc/mullama)
 [![Go Report Card](https://goreportcard.com/badge/github.com/cognisoc/mullama)](https://goreportcard.com/report/github.com/cognisoc/mullama)
-[![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue.svg)](https://github.com/cognisoc/mullama/blob/main/LICENSE)
-[![CI](https://img.shields.io/github/actions/workflow/status/cognisoc/mullama/ci.yml?branch=main&label=CI)](https://github.com/cognisoc/mullama/actions)
+[![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue.svg)](https://github.com/local-llm-net/mullama/blob/main/LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/local-llm-net/mullama/ci.yml?branch=main&label=CI)](https://github.com/local-llm-net/mullama/actions)
 
 ## What is Mullama for Go?
 
@@ -259,7 +259,7 @@ Cross-compilation with CGO is awkward. The supported pattern is: build on the ta
 
 ### Where do I report bugs?
 
-[GitHub Issues](https://github.com/cognisoc/mullama/issues). For usage questions, [Discussions](https://github.com/cognisoc/mullama/discussions).
+[GitHub Issues](https://github.com/local-llm-net/mullama/issues). For usage questions, [Discussions](https://github.com/local-llm-net/mullama/discussions).
 
 ## Other language bindings
 

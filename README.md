@@ -3,11 +3,11 @@
 [![Crates.io](https://img.shields.io/crates/v/mullama)](https://crates.io/crates/mullama)
 [![PyPI](https://img.shields.io/pypi/v/mullama)](https://pypi.org/project/mullama/)
 [![npm](https://img.shields.io/npm/v/mullama)](https://www.npmjs.com/package/mullama)
-[![CI](https://img.shields.io/github/actions/workflow/status/cognisoc/mullama/ci.yml?branch=main&label=CI)](https://github.com/cognisoc/mullama/actions)
+[![CI](https://img.shields.io/github/actions/workflow/status/local-llm-net/mullama/ci.yml?branch=main&label=CI)](https://github.com/local-llm-net/mullama/actions)
 [![Documentation](https://img.shields.io/badge/docs-cognisoc.com-blue)](https://docs.cognisoc.com/mullama/)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**[Website](https://mullama.cognisoc.com)** · **[Docs](https://docs.cognisoc.com/mullama/)** · **[GitHub](https://github.com/cognisoc/mullama)**
+**[Website](https://mullama.cognisoc.com)** · **[Docs](https://docs.cognisoc.com/mullama/)** · **[GitHub](https://github.com/local-llm-net/mullama)**
 
 ## What is Mullama?
 
@@ -198,7 +198,7 @@ MIT. Pure permissive — use it in commercial products without restriction.
 
 ### Where do I report bugs or request features?
 
-[GitHub Issues](https://github.com/cognisoc/mullama/issues) for bugs and feature requests. [Discussions](https://github.com/cognisoc/mullama/discussions) for usage questions.
+[GitHub Issues](https://github.com/local-llm-net/mullama/issues) for bugs and feature requests. [Discussions](https://github.com/local-llm-net/mullama/discussions) for usage questions.
 
 ## Documentation
 
@@ -209,7 +209,7 @@ Topics: installation, library usage per language, daemon configuration, API refe
 ## Contributing
 
 ```bash
-git clone --recurse-submodules https://github.com/cognisoc/mullama.git
+git clone --recurse-submodules https://github.com/local-llm-net/mullama.git
 cd mullama
 cargo test --all-features
 ```

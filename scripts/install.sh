@@ -5,7 +5,7 @@
 set -e
 
 # Configuration
-REPO="cognisoc/mullama"
+REPO="local-llm-net/mullama"
 BINARY_NAME="mullama"
 INSTALL_DIR="${MULLAMA_INSTALL_DIR:-$HOME/.local/bin}"
 

@@ -117,4 +117,4 @@ Features not available in Ollama:
 
 - [Full documentation](https://docs.cognisoc.com/mullama/)
 - [Detailed comparison](../documentation/docs/comparison/vs-ollama.md)
-- [GitHub issues](https://github.com/cognisoc/mullama/issues)
+- [GitHub issues](https://github.com/local-llm-net/mullama/issues)

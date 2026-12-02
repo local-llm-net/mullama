@@ -17,7 +17,7 @@ def main() -> "int | None":
             f"mullama: bundled binary not found at {binary}. "
             "This wheel was built without the daemon binary; install a platform "
             "wheel from PyPI or download a release from "
-            "https://github.com/cognisoc/mullama/releases\n"
+            "https://github.com/local-llm-net/mullama/releases\n"
         )
         return 1
 

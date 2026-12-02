@@ -2,7 +2,7 @@
 
 [![Packagist Version](https://img.shields.io/packagist/v/mullama/mullama)](https://packagist.org/packages/mullama/mullama)
 [![PHP Version](https://img.shields.io/packagist/php-v/mullama/mullama)](https://packagist.org/packages/mullama/mullama)
-[![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue.svg)](https://github.com/cognisoc/mullama/blob/main/LICENSE)
+[![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue.svg)](https://github.com/local-llm-net/mullama/blob/main/LICENSE)
 
 ## What is Mullama for PHP?
 
@@ -267,7 +267,7 @@ Yes — point `MULLAMA_LIB_PATH` at the CUDA variant of the FFI library (`mullam
 
 ### Where do I report bugs?
 
-[GitHub Issues](https://github.com/cognisoc/mullama/issues). For usage questions, [Discussions](https://github.com/cognisoc/mullama/discussions).
+[GitHub Issues](https://github.com/local-llm-net/mullama/issues). For usage questions, [Discussions](https://github.com/local-llm-net/mullama/discussions).
 
 ## Other language bindings
 

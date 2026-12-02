@@ -621,7 +621,7 @@ After migrating from Ollama to Mullama, you gain access to:
 
 ```bash
 # Clone and build
-git clone https://github.com/cognisoc/mullama.git
+git clone https://github.com/local-llm-net/mullama.git
 cd mullama
 git submodule update --init --recursive
 

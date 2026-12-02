@@ -5,8 +5,8 @@
     "license": "MIT",
     "homepage": "https://mullama.cognisoc.com",
     "support": {
-        "issues": "https://github.com/cognisoc/mullama/issues",
-        "source": "https://github.com/cognisoc/mullama/tree/main/bindings/php",
+        "issues": "https://github.com/local-llm-net/mullama/issues",
+        "source": "https://github.com/local-llm-net/mullama/tree/main/bindings/php",
         "docs": "https://docs.cognisoc.com/mullama/bindings/php/"
     },
     "authors": [

@@ -1,11 +1,11 @@
 # Mullama FFI — C ABI for embedding local LLM inference in any language
 
 [![Crates.io](https://img.shields.io/crates/v/mullama-ffi)](https://crates.io/crates/mullama-ffi)
-[![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue.svg)](https://github.com/cognisoc/mullama/blob/main/LICENSE)
+[![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue.svg)](https://github.com/local-llm-net/mullama/blob/main/LICENSE)
 
 ## What is Mullama FFI?
 
-`mullama-ffi` is a stable C ABI layer over the [Mullama](https://github.com/cognisoc/mullama) Rust core, exposing `llama.cpp`-backed GGUF inference as a plain C library. It produces both a shared library (`libmullama_ffi.so` / `.dylib` / `.dll`) and a static library (`.a` / `.lib`), plus a generated C header (`mullama.h`), so you can call Mullama from C, C++, or any language with FFI support — without writing your own bindings to `llama.cpp` from scratch.
+`mullama-ffi` is a stable C ABI layer over the [Mullama](https://github.com/local-llm-net/mullama) Rust core, exposing `llama.cpp`-backed GGUF inference as a plain C library. It produces both a shared library (`libmullama_ffi.so` / `.dylib` / `.dll`) and a static library (`.a` / `.lib`), plus a generated C header (`mullama.h`), so you can call Mullama from C, C++, or any language with FFI support — without writing your own bindings to `llama.cpp` from scratch.
 
 This is the same library the official Mullama bindings for Python, Node.js, Go, and PHP all consume. Use it directly if you're embedding a local LLM in a C/C++ application (game engine, native desktop app, server runtime, kernel module), or if you're building a new language binding.
 
@@ -38,7 +38,7 @@ Targets shipped today:
 ### Build from source
 
 ```bash
-git clone --recurse-submodules https://github.com/cognisoc/mullama.git
+git clone --recurse-submodules https://github.com/local-llm-net/mullama.git
 cd mullama
 cargo build --release -p mullama-ffi
 # Output:
@@ -225,7 +225,7 @@ Yes — `cargo build --release -p mullama-ffi` produces `libmullama_ffi.a` along
 
 ### Where do I report bugs?
 
-[GitHub Issues](https://github.com/cognisoc/mullama/issues).
+[GitHub Issues](https://github.com/local-llm-net/mullama/issues).
 
 ## License
 

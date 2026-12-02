@@ -4,7 +4,7 @@
 $ErrorActionPreference = "Stop"
 
 # Configuration
-$Repo = "cognisoc/mullama"
+$Repo = "local-llm-net/mullama"
 $BinaryName = "mullama"
 $InstallDir = if ($env:MULLAMA_INSTALL_DIR) { $env:MULLAMA_INSTALL_DIR } else { "$env:LOCALAPPDATA\Programs\Mullama" }
 

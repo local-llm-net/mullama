@@ -172,7 +172,7 @@ Test your setup with a simple build:
 
 ```bash
 # Clone repository
-git clone --recurse-submodules https://github.com/cognisoc/mullama.git
+git clone --recurse-submodules https://github.com/local-llm-net/mullama.git
 cd mullama
 
 # Test basic build

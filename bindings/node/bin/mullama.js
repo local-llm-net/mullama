@@ -65,7 +65,7 @@ const binary = resolveBinary()
 if (!binary) {
   process.stderr.write(
     `mullama: no bundled binary found for ${platform}-${arch}. ` +
-      `Download a release from https://github.com/cognisoc/mullama/releases\n`,
+      `Download a release from https://github.com/local-llm-net/mullama/releases\n`,
   )
   process.exit(1)
 }

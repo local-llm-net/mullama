@@ -312,7 +312,7 @@ Time between consecutive tokens reaching the application layer:
 
 ```bash
 # Clone the repository
-git clone https://github.com/cognisoc/mullama.git
+git clone https://github.com/local-llm-net/mullama.git
 cd mullama
 git submodule update --init --recursive
 

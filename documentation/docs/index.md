@@ -18,7 +18,7 @@ mullama run llama3.2:1b "Hello!"
 
 [Get Started](getting-started/index.md){ .md-button .md-button--primary }
 [Compare to Ollama](comparison/vs-ollama.md){ .md-button }
-[View on GitHub](https://github.com/cognisoc/mullama){ .md-button }
+[View on GitHub](https://github.com/local-llm-net/mullama){ .md-button }
 
 </div>
 

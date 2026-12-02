@@ -467,8 +467,8 @@ let ctx_params = ContextParams::default()
 
 ## Getting Help
 
-- **Migration Questions**: [GitHub Discussions](https://github.com/cognisoc/mullama/discussions)
-- **Bug Reports**: [GitHub Issues](https://github.com/cognisoc/mullama/issues)
+- **Migration Questions**: [GitHub Discussions](https://github.com/local-llm-net/mullama/discussions)
+- **Bug Reports**: [GitHub Issues](https://github.com/local-llm-net/mullama/issues)
 - **Performance Help**: Share your use case in discussions
 - **Feature Requests**: Check our [Feature Status](FEATURE_STATUS.md) first
 

@@ -225,7 +225,7 @@ const resetSettings = () => {
       </p>
       <div class="flex gap-4 text-sm">
         <a
-          href="https://github.com/cognisoc/mullama"
+          href="https://github.com/local-llm-net/mullama"
           target="_blank"
           class="text-primary-600 hover:text-primary-700 dark:text-primary-400"
         >
