@@ -7,6 +7,9 @@ use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+/// The model registry shipped with this build (`configs/models.toml`).
+const BUILTIN_REGISTRY: &str = include_str!("../../configs/models.toml");
+
 /// A model alias entry in the registry
 #[derive(Debug, Clone, Deserialize)]
 pub struct ModelAlias {
@@ -101,22 +104,34 @@ impl ModelRegistry {
     /// 2. `<config_dir>/mullama/models.toml` — XDG config on Linux,
     ///    `~/Library/Application Support` on macOS, `%APPDATA%` on Windows.
     ///
-    /// If no file is found, returns an empty registry. Local paths and
-    /// explicit `hf:` / `ollama:` prefixes still resolve without a registry;
-    /// only the short-name aliases (e.g. `llama3.2:1b`) need one.
+    /// 3. `$MULLAMA_HOME/models.toml` when `MULLAMA_HOME` is set (and then
+    ///    the per-user config dir is not consulted).
+    ///
+    /// If no file is found, returns the registry built into the binary
+    /// (`configs/models.toml`). Local paths and explicit `hf:` / `ollama:`
+    /// prefixes resolve without a registry; only the short-name aliases
+    /// (e.g. `lfm2.5:2.6b`) need one.
     pub fn load_default() -> Result<Self, RegistryError> {
         if let Some(path) = Self::default_path() {
             if path.exists() {
                 return Self::from_file(path);
             }
         }
-        Ok(Self::new())
+        Ok(Self::builtin())
+    }
+
+    /// The registry compiled into the binary from `configs/models.toml`.
+    pub fn builtin() -> Self {
+        Self::from_toml(BUILTIN_REGISTRY).unwrap_or_else(|_| Self::new())
     }
 
     /// Path the default loader will inspect, if one can be determined.
     pub fn default_path() -> Option<PathBuf> {
         if let Ok(p) = std::env::var("MULLAMA_REGISTRY") {
             return Some(PathBuf::from(p));
+        }
+        if let Some(home) = crate::paths::home_override() {
+            return Some(home.join("models.toml"));
         }
         dirs::config_dir().map(|d| d.join("mullama").join("models.toml"))
     }
@@ -555,14 +570,34 @@ default_order = ["Q4_K_M", "Q4_K_S"]
     }
 
     #[test]
-    fn test_load_default_no_file_is_empty() {
+    fn test_load_default_no_file_is_builtin() {
         // With no MULLAMA_REGISTRY pointing at a real file and no config-dir
-        // file present, load_default() must succeed with an empty registry
-        // rather than failing.
+        // file present, load_default() must succeed with the built-in
+        // registry rather than failing.
         let nonexistent = std::env::temp_dir().join("mullama-nonexistent-registry.toml");
         std::env::set_var("MULLAMA_REGISTRY", &nonexistent);
         let reg = ModelRegistry::load_default().unwrap();
         std::env::remove_var("MULLAMA_REGISTRY");
-        assert!(reg.aliases.is_empty());
+        assert_eq!(reg.aliases.len(), ModelRegistry::builtin().aliases.len());
+    }
+
+    #[test]
+    fn test_builtin_has_inkling_and_lfm25() {
+        let reg = ModelRegistry::builtin();
+        let ink = reg.get("inkling-2-mini").expect("inkling-2-mini alias");
+        assert_eq!(ink.repo, "ggml-org/Inkling-2-Mini-GGUF");
+        for name in [
+            "lfm2.5:350m",
+            "lfm2.5:1.2b",
+            "lfm2.5:2.6b",
+            "lfm2.5:8b-a1b",
+            "lfm2.5:24b-a2b",
+        ] {
+            let alias = reg.get(name).unwrap_or_else(|| panic!("{name} alias"));
+            assert!(alias.repo.starts_with("LiquidAI/LFM2.5-"), "{name}");
+            assert!(alias.default_file.as_deref().unwrap().ends_with(".gguf"));
+            // The `-a1b` / `-a2b` suffix must not be mistaken for a quant tag.
+            assert_eq!(reg.parse_spec(name).name, name);
+        }
     }
 }

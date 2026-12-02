@@ -16,7 +16,7 @@
 
 [meta]
 version = "1.0.0"
-updated = "2026-01-20"
+updated = "2026-12-02"
 
 # ==============================================================================
 # Llama Family
@@ -365,6 +365,56 @@ default_file = "yi-34b-chat.Q4_K_M.gguf"
 family = "yi"
 description = "Yi 34B Chat - 01.AI's large model"
 tags = ["chat", "instruct", "reasoning"]
+
+# ==============================================================================
+# Inkling (Thinking Machines) - needs llama.cpp with `inkling2_loop` (b12600+)
+# ==============================================================================
+
+[aliases."inkling-2-mini"]
+repo = "ggml-org/Inkling-2-Mini-GGUF"
+default_file = "Inkling-2-Mini-IQ4_NL.gguf"
+family = "inkling"
+description = "Inkling 2 Mini - 26B looped MoE (3.4B active), Apache-2.0; ~18 GB at 4-bit, needs ~24-32 GB memory"
+tags = ["chat", "instruct", "tools", "reasoning", "coding"]
+
+# ==============================================================================
+# LFM2.5 (Liquid AI) - LFM Open License v1.0 (not Apache: check the terms)
+# ==============================================================================
+
+[aliases."lfm2.5:350m"]
+repo = "LiquidAI/LFM2.5-350M-GGUF"
+default_file = "LFM2.5-350M-QAD-Q4_0.gguf"
+family = "lfm2"
+description = "LFM2.5 350M - tiny hybrid model, ~220 MB, good for tests and edge devices"
+tags = ["chat", "instruct", "tools", "fast", "lightweight"]
+
+[aliases."lfm2.5:1.2b"]
+repo = "LiquidAI/LFM2.5-1.2B-Instruct-GGUF"
+default_file = "LFM2.5-1.2B-Instruct-QAD-Q4_0.gguf"
+family = "lfm2"
+description = "LFM2.5 1.2B Instruct (QAD Q4_0) - fast on any computer with under 8 GB of memory"
+tags = ["chat", "instruct", "tools", "fast"]
+
+[aliases."lfm2.5:2.6b"]
+repo = "LiquidAI/LFM2.5-2.6B-GGUF"
+default_file = "LFM2.5-2.6B-Q4_K_M.gguf"
+family = "lfm2"
+description = "LFM2.5 2.6B - balanced everyday model, ~1.7 GB"
+tags = ["chat", "instruct", "tools"]
+
+[aliases."lfm2.5:8b-a1b"]
+repo = "LiquidAI/LFM2.5-8B-A1B-GGUF"
+default_file = "LFM2.5-8B-A1B-Q4_K_M.gguf"
+family = "lfm2moe"
+description = "LFM2.5 8B-A1B - MoE with 1B active parameters, ~5.2 GB"
+tags = ["chat", "instruct", "tools", "coding"]
+
+[aliases."lfm2.5:24b-a2b"]
+repo = "LiquidAI/LFM2.5-24B-A2B-GGUF"
+default_file = "LFM2.5-24B-A2B-Q4_K_M.gguf"
+family = "lfm2moe"
+description = "LFM2.5 24B-A2B - MoE with 2B active parameters, ~14.5 GB"
+tags = ["chat", "instruct", "tools", "coding", "reasoning"]
 
 # ==============================================================================
 # Quantization Variants
