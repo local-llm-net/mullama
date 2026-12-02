@@ -6,10 +6,10 @@ on:
       - 'v*'
   workflow_dispatch:
     inputs:
-      dry_run:
-        description: 'Dry run: build everything but skip all publish steps'
+      publish:
+        description: 'Publish: create the GitHub Release and push to crates.io/PyPI/npm/GHCR. Off = dry run (build every leg, publish nothing).'
         required: false
-        default: true
+        default: false
         type: boolean
 
 concurrency:
@@ -51,7 +51,7 @@ jobs:
             SHOULD_PUBLISH=true
           else
             VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-            SHOULD_PUBLISH=$([ "${{ inputs.dry_run }}" = "false" ] && echo true || echo false)
+            SHOULD_PUBLISH=$([ "${{ inputs.publish }}" = "true" ] && echo true || echo false)
           fi
           IS_PRERELEASE=$([[ "$VERSION" == *-* ]] && echo true || echo false)
           {
@@ -140,7 +140,7 @@ jobs:
             suffix: ""
             archive: tar.gz
           - target_triple: aarch64-apple-darwin
-            os: macos-14
+            os: macos-15
             features: daemon,embedded-ui
             suffix: ""
             archive: tar.gz
@@ -237,6 +237,18 @@ jobs:
         shell: bash
         run: echo "RUSTFLAGS=-C target-feature=+crt-static" >> "$GITHUB_ENV"
 
+      - name: Short target dir and long paths (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        # ggml-vulkan builds vulkan-shaders-gen as a nested CMake project deep
+        # under target\<triple>\release\build\mullama-<hash>\out\build\...;
+        # under D:\a\mullama\mullama that passes MAX_PATH and MSBuild's
+        # FileTracker can't create its .tlog files (FTK1011 / MSB8066).
+        run: |
+          New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force | Out-Null
+          git config --system core.longpaths true
+          Add-Content $env:GITHUB_ENV "CARGO_TARGET_DIR=C:\t"
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target_triple }}
@@ -264,7 +276,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          BIN="target/${{ matrix.target_triple }}/release/${BINARY_NAME}"
+          TD="${CARGO_TARGET_DIR:-target}"
+          BIN="${TD//\\//}/${{ matrix.target_triple }}/release/${BINARY_NAME}"
           [ -f "$BIN.exe" ] && BIN="$BIN.exe"
           "$BIN" --version
           "$BIN" serve --help | grep -q -- '--data-dir'
@@ -291,7 +304,8 @@ jobs:
         run: |
           $stage = "mullama-${{ needs.prepare.outputs.version }}-${{ matrix.target_triple }}${{ matrix.suffix }}"
           New-Item -ItemType Directory -Force -Path "dist/$stage" | Out-Null
-          Copy-Item "target/${{ matrix.target_triple }}/release/$env:BINARY_NAME.exe" "dist/$stage/"
+          $td = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { "target" }
+          Copy-Item "$td/${{ matrix.target_triple }}/release/$env:BINARY_NAME.exe" "dist/$stage/"
           if ("${{ matrix.cuda }}" -eq "true") {
             # The CUDA runtime/cuBLAS DLLs the binary imports, so it runs
             # with only the NVIDIA driver installed.
@@ -328,7 +342,8 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "raw" | Out-Null
-          Copy-Item "target/${{ matrix.target_triple }}/release/$env:BINARY_NAME.exe" "raw/$env:BINARY_NAME.exe"
+          $td = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { "target" }
+          Copy-Item "$td/${{ matrix.target_triple }}/release/$env:BINARY_NAME.exe" "raw/$env:BINARY_NAME.exe"
 
       - name: Upload raw CLI binary for binding bundling
         if: matrix.suffix == ''
@@ -368,7 +383,7 @@ jobs:
             artifact: libmullama_ffi.dylib
             suffix: ""
           - target_triple: aarch64-apple-darwin
-            os: macos-14
+            os: macos-15
             artifact: libmullama_ffi.dylib
             suffix: ""
             metal: true
@@ -472,7 +487,7 @@ jobs:
           - os: macos-15-intel
             target: x86_64
             cli_triple: x86_64-apple-darwin
-          - os: macos-14
+          - os: macos-15
             target: aarch64
             cli_triple: aarch64-apple-darwin
           - os: windows-latest
@@ -552,7 +567,7 @@ jobs:
           - os: macos-15-intel
             target: x86_64-apple-darwin
             node_arch: darwin-x64
-          - os: macos-14
+          - os: macos-15
             target: aarch64-apple-darwin
             node_arch: darwin-arm64
           - os: windows-latest
@@ -934,14 +949,22 @@ jobs:
 
             ### Platform binaries
 
-            | Platform | Archive |
-            |---|---|
-            | Linux x86_64 | `mullama-${{ needs.prepare.outputs.version }}-x86_64-unknown-linux-gnu.tar.gz` |
-            | Linux x86_64 + CUDA | `mullama-${{ needs.prepare.outputs.version }}-x86_64-unknown-linux-gnu-cuda.tar.gz` |
-            | Linux aarch64 | `mullama-${{ needs.prepare.outputs.version }}-aarch64-unknown-linux-gnu.tar.gz` |
-            | macOS x86_64 | `mullama-${{ needs.prepare.outputs.version }}-x86_64-apple-darwin.tar.gz` |
-            | macOS aarch64 (Metal) | `mullama-${{ needs.prepare.outputs.version }}-aarch64-apple-darwin.tar.gz` |
-            | Windows x86_64 | `mullama-${{ needs.prepare.outputs.version }}-x86_64-pc-windows-msvc.zip` |
+            | Platform | Accel | Archive |
+            |---|---|---|
+            | Linux x86_64 | CPU | `mullama-${{ needs.prepare.outputs.version }}-x86_64-unknown-linux-gnu.tar.gz` |
+            | Linux x86_64 | Vulkan | `mullama-${{ needs.prepare.outputs.version }}-x86_64-unknown-linux-gnu-vulkan.tar.gz` |
+            | Linux x86_64 | CUDA | `mullama-${{ needs.prepare.outputs.version }}-x86_64-unknown-linux-gnu-cuda.tar.gz` |
+            | Linux aarch64 | CPU | `mullama-${{ needs.prepare.outputs.version }}-aarch64-unknown-linux-gnu.tar.gz` |
+            | Linux aarch64 | Vulkan | `mullama-${{ needs.prepare.outputs.version }}-aarch64-unknown-linux-gnu-vulkan.tar.gz` |
+            | macOS aarch64 | Metal | `mullama-${{ needs.prepare.outputs.version }}-aarch64-apple-darwin.tar.gz` |
+            | macOS x86_64 | CPU | `mullama-${{ needs.prepare.outputs.version }}-x86_64-apple-darwin.tar.gz` |
+            | Windows x86_64 | CPU | `mullama-${{ needs.prepare.outputs.version }}-x86_64-pc-windows-msvc.zip` |
+            | Windows x86_64 | Vulkan | `mullama-${{ needs.prepare.outputs.version }}-x86_64-pc-windows-msvc-vulkan.zip` |
+            | Windows x86_64 | CUDA | `mullama-${{ needs.prepare.outputs.version }}-x86_64-pc-windows-msvc-cuda.zip` |
+            | Windows aarch64 | CPU | `mullama-${{ needs.prepare.outputs.version }}-aarch64-pc-windows-msvc.zip` |
+            | Windows aarch64 | Vulkan | `mullama-${{ needs.prepare.outputs.version }}-aarch64-pc-windows-msvc-vulkan.zip` |
+
+            CUDA and Windows aarch64 Vulkan builds are best-effort: if one is missing, that build failed for this release.
 
             Verify downloads against `SHA256SUMS.txt`.
         env:

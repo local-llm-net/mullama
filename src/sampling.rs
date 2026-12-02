@@ -227,7 +227,8 @@ impl Sampler {
             .iter()
             .filter_map(|s| CString::new(*s).ok())
             .collect();
-        let c_ptrs: Vec<*const i8> = c_strings.iter().map(|s| s.as_ptr()).collect();
+        let c_ptrs: Vec<*const std::os::raw::c_char> =
+            c_strings.iter().map(|s| s.as_ptr()).collect();
 
         let sampler_ptr = unsafe {
             sys::llama_sampler_init_dry(

@@ -976,9 +976,9 @@ impl Model {
             ));
         }
 
-        let mut key = [0i8; 128];
+        let mut key: [std::os::raw::c_char; 128] = [0; 128];
         for (i, &byte) in key_bytes.iter().enumerate() {
-            key[i] = byte as i8;
+            key[i] = byte as std::os::raw::c_char;
         }
 
         let (tag, value) = match &override_.value {
@@ -1011,9 +1011,9 @@ impl Model {
                         "KV override string value too long".to_string(),
                     ));
                 }
-                let mut val_str = [0i8; 128];
+                let mut val_str: [std::os::raw::c_char; 128] = [0; 128];
                 for (i, &byte) in s.as_bytes().iter().enumerate() {
-                    val_str[i] = byte as i8;
+                    val_str[i] = byte as std::os::raw::c_char;
                 }
                 let val = sys::llama_model_kv_override_value { val_str };
                 (
