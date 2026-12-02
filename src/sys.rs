@@ -24,10 +24,10 @@ pub const LLAMA_TOKEN_NULL: llama_token = -1;
 pub const LLAMA_DEFAULT_SEED: u32 = 0xFFFFFFFF;
 
 /// Session file version
-pub const LLAMA_SESSION_VERSION: u32 = 9;
+pub const LLAMA_SESSION_VERSION: u32 = 11;
 
 /// State sequence version
-pub const LLAMA_STATE_SEQ_VERSION: u32 = 2;
+pub const LLAMA_STATE_SEQ_VERSION: u32 = 4;
 
 //
 // Core opaque types - these match llama.cpp exactly
@@ -154,8 +154,9 @@ pub enum llama_rope_type {
     LLAMA_ROPE_TYPE_NONE = -1,
     LLAMA_ROPE_TYPE_NORM = 0,
     LLAMA_ROPE_TYPE_NEOX = 2,
-    LLAMA_ROPE_TYPE_MROPE = 6,
-    LLAMA_ROPE_TYPE_VISION = 10,
+    LLAMA_ROPE_TYPE_MROPE = 8,
+    LLAMA_ROPE_TYPE_VISION = 24,
+    LLAMA_ROPE_TYPE_IMROPE = 40,
 }
 
 #[repr(C)]
@@ -222,6 +223,10 @@ pub enum llama_ftype {
     LLAMA_FTYPE_MOSTLY_TQ1_0 = 36,
     LLAMA_FTYPE_MOSTLY_TQ2_0 = 37,
     LLAMA_FTYPE_MOSTLY_MXFP4_MOE = 38,
+    LLAMA_FTYPE_MOSTLY_NVFP4 = 39,
+    LLAMA_FTYPE_MOSTLY_Q1_0 = 40,
+    LLAMA_FTYPE_MOSTLY_Q2_0 = 41,
+    LLAMA_FTYPE_MOSTLY_F8_E4M3 = 42,
     LLAMA_FTYPE_GUESSED = 1024,
 }
 
@@ -329,15 +334,16 @@ pub enum ggml_type {
     GGML_TYPE_F64 = 28,
     GGML_TYPE_IQ1_M = 29,
     GGML_TYPE_BF16 = 30,
-    GGML_TYPE_Q4_0_4_4 = 31,
-    GGML_TYPE_Q4_0_4_8 = 32,
-    GGML_TYPE_Q4_0_8_8 = 33,
+    // 31-33 (Q4_0_4_4 / Q4_0_4_8 / Q4_0_8_8) were removed upstream.
     GGML_TYPE_TQ1_0 = 34,
     GGML_TYPE_TQ2_0 = 35,
-    GGML_TYPE_IQ4_NL_4_4 = 36,
-    GGML_TYPE_IQ4_NL_4_8 = 37,
-    GGML_TYPE_IQ4_NL_8_8 = 38,
-    GGML_TYPE_COUNT,
+    // 36-38 (IQ4_NL_4_4 / IQ4_NL_4_8 / IQ4_NL_8_8) were removed upstream.
+    GGML_TYPE_MXFP4 = 39,
+    GGML_TYPE_NVFP4 = 40,
+    GGML_TYPE_Q1_0 = 41,
+    GGML_TYPE_Q2_0 = 42,
+    GGML_TYPE_F8_E4M3 = 43,
+    GGML_TYPE_COUNT = 44,
 }
 
 #[repr(C)]
@@ -371,6 +377,7 @@ pub enum mtmd_input_chunk_type {
 #[derive(Debug, Clone)]
 pub struct mtmd_context_params {
     pub use_gpu: c_bool,
+    pub device: ggml_backend_dev_t, // NULL = pick automatically
     pub print_timings: c_bool,
     pub n_threads: c_int,
     pub image_marker: *const c_char, // deprecated, use media_marker
@@ -379,12 +386,18 @@ pub struct mtmd_context_params {
     pub warmup: c_bool,
     pub image_min_tokens: c_int,
     pub image_max_tokens: c_int,
+    pub cb_eval: ggml_backend_sched_eval_callback,
+    pub cb_eval_user_data: *mut c_void,
+    pub batch_max_tokens: c_int,
+    pub progress_callback: llama_progress_callback,
+    pub progress_callback_user_data: *mut c_void,
 }
 
 #[repr(C)]
 #[derive(Debug, Clone)]
 pub struct mtmd_input_text {
     pub text: *const c_char,
+    pub text_len: usize,
     pub add_special: c_bool,
     pub parse_special: c_bool,
 }
@@ -467,6 +480,10 @@ pub struct llama_model_params {
     pub tensor_buft_overrides: *const llama_model_tensor_buft_override,
     pub n_gpu_layers: i32,
     pub split_mode: llama_split_mode,
+    // how to load the model (replaces the use_mmap / use_mlock / use_direct_io booleans)
+    pub load_mode: llama_load_mode,
+    // on-demand reading of tensors marked by the arch
+    pub lazy_mode: llama_lazy_mode,
     pub main_gpu: i32,
     pub tensor_split: *const f32,
     // Progress callback
@@ -476,13 +493,44 @@ pub struct llama_model_params {
     pub kv_overrides: *const llama_model_kv_override,
     // Keep booleans together at the end to avoid misalignment
     pub vocab_only: c_bool,
-    pub use_mmap: c_bool,
-    pub use_direct_io: c_bool,  // dev-metal: O_DIRECT model load
-    pub use_mlock: c_bool,
     pub check_tensors: c_bool,
     pub use_extra_bufts: c_bool,
     pub no_host: c_bool,
     pub no_alloc: c_bool,
+    pub load_mtp: c_bool, // whether to load MTP layers
+}
+
+/// How llama.cpp reads the model file (`llama_model_params::load_mode`).
+#[repr(i32)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum llama_load_mode {
+    LLAMA_LOAD_MODE_AUTO = -1,
+    LLAMA_LOAD_MODE_NONE = 0,
+    LLAMA_LOAD_MODE_MMAP = 1,
+    LLAMA_LOAD_MODE_MLOCK = 2,
+    LLAMA_LOAD_MODE_MMAP_MLOCK = 3,
+    LLAMA_LOAD_MODE_DIRECT_IO = 4,
+}
+
+impl llama_load_mode {
+    /// The load mode matching the pre-0.5 `use_mmap` / `use_mlock` booleans.
+    pub fn from_flags(use_mmap: bool, use_mlock: bool) -> Self {
+        match (use_mmap, use_mlock) {
+            (true, true) => Self::LLAMA_LOAD_MODE_MMAP_MLOCK,
+            (true, false) => Self::LLAMA_LOAD_MODE_MMAP,
+            (false, true) => Self::LLAMA_LOAD_MODE_MLOCK,
+            (false, false) => Self::LLAMA_LOAD_MODE_NONE,
+        }
+    }
+}
+
+/// On-demand reading of large tensors (`llama_model_params::lazy_mode`).
+#[repr(i32)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum llama_lazy_mode {
+    LLAMA_LAZY_MODE_OFF = 0,
+    LLAMA_LAZY_MODE_AUTO = 1,
+    LLAMA_LAZY_MODE_ON = 2,
 }
 
 // New in dev-metal upstream: context type (default vs MTP). Layout-affecting.
@@ -505,14 +553,15 @@ pub enum llama_context_type {
 #[repr(C)]
 #[derive(Debug, Clone)]
 pub struct llama_context_params {
-    pub n_ctx: u32,           // text context, 0 = from model
-    pub n_batch: u32,         // logical maximum batch size
-    pub n_ubatch: u32,        // physical maximum batch size
-    pub n_seq_max: u32,       // max number of sequences
-    pub n_rs_seq: u32,        // recurrent-state snapshots per seq (0 = no rollback)
-    pub n_outputs_max: u32,   // max outputs in a ubatch (0 = n_batch)
-    pub n_threads: i32,       // number of threads for generation
-    pub n_threads_batch: i32, // number of threads for batch processing
+    pub n_ctx: u32,                 // text context, 0 = from model
+    pub n_batch: u32,               // logical maximum batch size
+    pub n_ubatch: u32,              // physical maximum batch size
+    pub n_seq_max: u32,             // max number of sequences
+    pub n_rs_seq: u32,              // recurrent-state snapshots per seq (0 = no rollback)
+    pub n_outputs_max: u32,         // max outputs in a ubatch (0 = n_batch)
+    pub n_outputs_max_per_seq: u32, // max outputs per sequence (0 = n_outputs_max)
+    pub n_threads: i32,             // number of threads for generation
+    pub n_threads_batch: i32,       // number of threads for batch processing
 
     pub ctx_type: llama_context_type,
     pub rope_scaling_type: llama_rope_scaling_type,
@@ -527,7 +576,6 @@ pub struct llama_context_params {
     pub yarn_beta_fast: f32,
     pub yarn_beta_slow: f32,
     pub yarn_orig_ctx: u32,
-    pub defrag_thold: f32,
 
     // Eval callback
     pub cb_eval: ggml_backend_sched_eval_callback,
@@ -536,6 +584,10 @@ pub struct llama_context_params {
     // KV cache data types
     pub type_k: ggml_type,
     pub type_v: ggml_type,
+
+    // Device cache for MoE experts kept in host memory [EXPERIMENTAL]
+    pub moe_cache_size: usize,
+    pub moe_cache_cpu_share: f32,
 
     // Abort callback
     pub abort_callback: ggml_abort_callback,
@@ -575,8 +627,21 @@ pub struct llama_model_quantize_params {
     pub only_copy: c_bool,
     pub pure: c_bool,
     pub keep_split: c_bool,
+    pub dry_run: c_bool,
     pub imatrix: *mut c_void,
     pub kv_overrides: *const llama_model_kv_override,
+    pub tt_overrides: *const c_void,
+    pub prune_layers: *const i32,
+    pub max_buf_size: usize,
+    pub activations: *const c_void,
+    pub statistics: *const c_void,
+    pub stats_schema: *const *const c_char,
+    pub target_bpw: f32,
+    pub target_size: i64,
+    pub state_file: *const c_char,
+    pub target_exclude: *const ggml_type,
+    pub abort_callback: ggml_abort_callback,
+    pub abort_callback_data: *mut c_void,
 }
 
 // Additional structures
@@ -603,6 +668,9 @@ pub struct llama_perf_context_data {
     pub t_eval_ms: f64,
     pub n_p_eval: i32,
     pub n_eval: i32,
+    pub n_reused: i32,
+    pub n_reallocs_same: i32,
+    pub n_reallocs_diff: i32,
 }
 
 #[repr(C)]
@@ -882,7 +950,7 @@ extern "C" {
         exponent: c_float,
     ) -> *mut llama_sampler;
     pub fn llama_sampler_init_mirostat(
-        vocab: *const llama_vocab,
+        n_vocab: i32,
         seed: u32,
         tau: c_float,
         eta: c_float,
@@ -899,6 +967,7 @@ extern "C" {
         grammar_root: *const c_char,
     ) -> *mut llama_sampler;
     pub fn llama_sampler_init_penalties(
+        n_vocab: i32,
         penalty_last_n: i32,
         penalty_repeat: c_float,
         penalty_freq: c_float,
@@ -956,7 +1025,6 @@ extern "C" {
     pub fn llama_perf_sampler(smpl: *const llama_sampler) -> llama_perf_sampler_data;
     pub fn llama_perf_sampler_print(smpl: *const llama_sampler);
     pub fn llama_perf_sampler_reset(smpl: *mut llama_sampler);
-    pub fn llama_perf_dump_yaml(stream: *mut c_void, ctx: *const llama_context);
 
     //
     // LoRA adapter operations
@@ -966,18 +1034,19 @@ extern "C" {
         path_lora: *const c_char,
     ) -> *mut llama_adapter_lora;
     pub fn llama_adapter_lora_free(adapter: *mut llama_adapter_lora);
-    pub fn llama_set_adapter_lora(
+    /// Set the context's LoRA adapters (replaces the current set; n = 0 clears).
+    pub fn llama_set_adapters_lora(
         ctx: *mut llama_context,
-        adapter: *mut llama_adapter_lora,
-        scale: f32,
+        adapters: *mut *mut llama_adapter_lora,
+        n_adapters: usize,
+        scales: *mut f32,
     ) -> i32;
-    pub fn llama_rm_adapter_lora(ctx: *mut llama_context, adapter: *mut llama_adapter_lora) -> i32;
-    pub fn llama_clear_adapter_lora(ctx: *mut llama_context);
 
     //
     // Control vector operations
     //
-    pub fn llama_control_vector_apply(
+    /// Apply a control vector (data = NULL clears it).
+    pub fn llama_set_adapter_cvec(
         ctx: *mut llama_context,
         data: *const f32,
         len: usize,
@@ -989,22 +1058,6 @@ extern "C" {
     //
     // State / sessions
     //
-    pub fn llama_get_state_size(ctx: *mut llama_context) -> usize;
-    pub fn llama_copy_state_data(ctx: *mut llama_context, dst: *mut u8) -> usize;
-    pub fn llama_set_state_data(ctx: *mut llama_context, src: *const u8) -> usize;
-    pub fn llama_load_session_file(
-        ctx: *mut llama_context,
-        path_session: *const c_char,
-        tokens_out: *mut llama_token,
-        n_token_capacity: usize,
-        n_token_count_out: *mut usize,
-    ) -> c_bool;
-    pub fn llama_save_session_file(
-        ctx: *mut llama_context,
-        path_session: *const c_char,
-        tokens: *const llama_token,
-        n_token_count: usize,
-    ) -> c_bool;
     //
     // Model metadata
     //
@@ -1038,11 +1091,6 @@ extern "C" {
         model: *const llama_model,
         name: *const c_char,
     ) -> *const c_char;
-    pub fn llama_n_ctx_train(model: *const llama_model) -> u32;
-    pub fn llama_n_embd(model: *const llama_model) -> i32;
-    pub fn llama_n_layer(model: *const llama_model) -> i32;
-    pub fn llama_n_head(model: *const llama_model) -> i32;
-    pub fn llama_n_vocab(model: *const llama_model) -> i32;
 
     //
     // Vocabulary functions
@@ -1058,7 +1106,6 @@ extern "C" {
     pub fn llama_vocab_sep(vocab: *const llama_vocab) -> llama_token;
     pub fn llama_vocab_nl(vocab: *const llama_vocab) -> llama_token;
     pub fn llama_vocab_pad(vocab: *const llama_vocab) -> llama_token;
-    pub fn llama_vocab_cls(vocab: *const llama_vocab) -> llama_token;
     pub fn llama_vocab_mask(vocab: *const llama_vocab) -> llama_token;
     pub fn llama_vocab_get_add_bos(vocab: *const llama_vocab) -> c_bool;
     pub fn llama_vocab_get_add_eos(vocab: *const llama_vocab) -> c_bool;
@@ -1069,22 +1116,14 @@ extern "C" {
     pub fn llama_vocab_fim_pad(vocab: *const llama_vocab) -> llama_token;
     pub fn llama_vocab_fim_rep(vocab: *const llama_vocab) -> llama_token;
     pub fn llama_vocab_fim_sep(vocab: *const llama_vocab) -> llama_token;
-    pub fn llama_token_fim_pre(model: *const llama_model) -> llama_token;
-    pub fn llama_token_fim_suf(model: *const llama_model) -> llama_token;
-    pub fn llama_token_fim_mid(model: *const llama_model) -> llama_token;
-    pub fn llama_token_fim_pad(model: *const llama_model) -> llama_token;
-    pub fn llama_token_fim_rep(model: *const llama_model) -> llama_token;
-    pub fn llama_token_fim_sep(model: *const llama_model) -> llama_token;
 
     //
     // Additional sampler functions
     //
     pub fn llama_sampler_get_seed(smpl: *const llama_sampler) -> u32;
-    pub fn llama_sampler_init_softmax() -> *mut llama_sampler;
     pub fn llama_sampler_init_top_n_sigma(n: f32) -> *mut llama_sampler;
     pub fn llama_sampler_init_dry(
         vocab: *const llama_vocab,
-        n_ctx_train: i32,
         dry_multiplier: f32,
         dry_base: f32,
         dry_allowed_length: i32,
@@ -1101,7 +1140,6 @@ extern "C" {
     //
     pub fn llama_set_causal_attn(ctx: *mut llama_context, causal_attn: c_bool);
     pub fn llama_set_embeddings(ctx: *mut llama_context, embeddings: c_bool);
-    pub fn llama_set_warmup(ctx: *mut llama_context, warmup: c_bool);
     pub fn llama_set_abort_callback(
         ctx: *mut llama_context,
         abort_callback: Option<unsafe extern "C" fn(data: *mut c_void) -> c_bool>,
@@ -1118,8 +1156,6 @@ extern "C" {
         >,
         user_data: *mut c_void,
     );
-    pub fn llama_log_callback_default(level: i32, text: *const c_char, user_data: *mut c_void);
-    pub fn llama_dump_timing_info_yaml(stream: *mut c_void, ctx: *const llama_context);
     pub fn llama_split_path(
         split_path: *mut c_char,
         maxlen: usize,
@@ -1138,16 +1174,6 @@ extern "C" {
     //
     // Additional model/context functions
     //
-    pub fn llama_load_model_from_file(
-        path_model: *const c_char,
-        params: llama_model_params,
-    ) -> *mut llama_model;
-    pub fn llama_free_model(model: *mut llama_model);
-    pub fn llama_new_context_with_model(
-        model: *mut llama_model,
-        params: llama_context_params,
-    ) -> *mut llama_context;
-    pub fn llama_get_pooling_type(ctx: *const llama_context) -> llama_pooling_type;
     pub fn llama_model_is_diffusion(model: *const llama_model) -> c_bool;
 
     //
@@ -1176,33 +1202,20 @@ extern "C" {
     //
     // Decode with sampler
     //
-    pub fn llama_decode_with_sampler(
-        ctx: *mut llama_context,
-        smpl: *mut llama_sampler,
-        batch: llama_batch,
-        top_n_logprobs: i32,
-    ) -> i32;
 
     //
     // Control vector application
     //
-    pub fn llama_apply_adapter_cvec(
-        ctx: *mut llama_context,
-        data: *const f32,
-        n_embd: i32,
-        il_start: i32,
-        il_end: i32,
-    ) -> i32;
 
     //
     // Grammar lazy initialization
     //
-    pub fn llama_sampler_init_grammar_lazy(
-        model: *const llama_model,
+    pub fn llama_sampler_init_grammar_lazy_patterns(
+        vocab: *const llama_vocab,
         grammar_str: *const c_char,
         grammar_root: *const c_char,
-        trigger_words: *const *const c_char,
-        num_trigger_words: usize,
+        trigger_patterns: *const *const c_char,
+        num_trigger_patterns: usize,
         trigger_tokens: *const llama_token,
         num_trigger_tokens: usize,
     ) -> *mut llama_sampler;
@@ -1226,11 +1239,14 @@ extern "C" {
     pub fn mtmd_free(ctx: *mut mtmd_context);
 
     // Context capability queries
-    pub fn mtmd_decode_use_non_causal(ctx: *mut mtmd_context) -> c_bool;
+    pub fn mtmd_decode_use_non_causal(
+        ctx: *mut mtmd_context,
+        chunk: *const mtmd_input_chunk,
+    ) -> c_bool;
     pub fn mtmd_decode_use_mrope(ctx: *mut mtmd_context) -> c_bool;
     pub fn mtmd_support_vision(ctx: *mut mtmd_context) -> c_bool;
     pub fn mtmd_support_audio(ctx: *mut mtmd_context) -> c_bool;
-    pub fn mtmd_get_audio_bitrate(ctx: *mut mtmd_context) -> c_int;
+    pub fn mtmd_get_audio_sample_rate(ctx: *mut mtmd_context) -> c_int;
 
     // Bitmap (image/audio data) management
     pub fn mtmd_bitmap_init(
@@ -1298,13 +1314,16 @@ extern "C" {
     //
 
     // Helper to load bitmap from file
-    pub fn mtmd_helper_bitmap_init_from_file(
+    // From shim/mullama_mtmd_shim.c (wraps mtmd_helper_bitmap_init_from_file,
+    // which takes/returns structs by value). NULL on failure or video input.
+    pub fn mullama_mtmd_bitmap_from_file(
         ctx: *mut mtmd_context,
         fname: *const c_char,
     ) -> *mut mtmd_bitmap;
 
     // Helper to load bitmap from buffer
-    pub fn mtmd_helper_bitmap_init_from_buf(
+    // From shim/mullama_mtmd_shim.c (wraps mtmd_helper_bitmap_init_from_buf).
+    pub fn mullama_mtmd_bitmap_from_buf(
         ctx: *mut mtmd_context,
         buf: *const std::os::raw::c_uchar,
         len: usize,
@@ -1348,5 +1367,41 @@ extern "C" {
         seq_id: llama_seq_id,
         n_batch: i32,
         new_n_past: *mut llama_pos,
+        post_decode: Option<
+            unsafe extern "C" fn(batch: *const c_void, user_data: *mut c_void) -> i32,
+        >,
+        user_data: *mut c_void,
     ) -> i32;
+}
+
+//
+// Chat templates and tool-call parsing (shim/mullama_chat_shim.cpp, wrapping
+// llama.cpp's common/chat). Opaque handles; JSON strings in and out.
+//
+
+#[repr(C)]
+pub struct mullama_chat_session {
+    _private: [u8; 0],
+}
+
+extern "C" {
+    pub fn mullama_chat_templates_init(
+        model: *const llama_model,
+        error_out: *mut *mut c_char,
+    ) -> *mut c_void;
+    pub fn mullama_chat_templates_free(tmpls: *mut c_void);
+    pub fn mullama_chat_session_new(
+        tmpls: *mut c_void,
+        vocab: *const llama_vocab,
+        request_json: *const c_char,
+        error_out: *mut *mut c_char,
+    ) -> *mut mullama_chat_session;
+    pub fn mullama_chat_session_info(session: *const mullama_chat_session) -> *const c_char;
+    pub fn mullama_chat_session_finish(
+        session: *mut mullama_chat_session,
+        text: *const c_char,
+        error_out: *mut *mut c_char,
+    ) -> *mut c_char;
+    pub fn mullama_chat_session_free(session: *mut mullama_chat_session);
+    pub fn mullama_chat_string_free(s: *mut c_char);
 }

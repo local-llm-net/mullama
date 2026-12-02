@@ -216,7 +216,9 @@ impl Context {
         llama_params.yarn_beta_fast = params.yarn_beta_fast;
         llama_params.yarn_beta_slow = params.yarn_beta_slow;
         llama_params.yarn_orig_ctx = params.yarn_orig_ctx;
-        llama_params.defrag_thold = params.defrag_thold;
+        // `defrag_thold` was deprecated and then removed upstream (the KV
+        // cache no longer needs manual defragmentation); the field on
+        // `ContextParams` is kept for API compatibility and ignored.
         llama_params.embeddings = params.embeddings;
         llama_params.offload_kqv = params.offload_kqv;
         llama_params.no_perf = params.no_perf;
@@ -582,7 +584,7 @@ impl Context {
 
     /// Get the pooling type used by this context
     pub fn pooling_type(&self) -> sys::llama_pooling_type {
-        unsafe { sys::llama_get_pooling_type(self.ctx_ptr) }
+        unsafe { sys::llama_pooling_type(self.ctx_ptr) }
     }
 
     /// Set whether to compute embeddings
@@ -599,12 +601,12 @@ impl Context {
         }
     }
 
-    /// Set warmup mode (skip computing output for speedup during warmup)
-    pub fn set_warmup(&mut self, warmup: bool) {
-        unsafe {
-            sys::llama_set_warmup(self.ctx_ptr, warmup);
-        }
-    }
+    /// Set warmup mode.
+    ///
+    /// llama.cpp removed warmup mode (callers do warmup runs themselves);
+    /// this is now a no-op kept for API compatibility.
+    #[deprecated(since = "0.5.0", note = "llama.cpp no longer has a warmup mode")]
+    pub fn set_warmup(&mut self, _warmup: bool) {}
 
     /// Synchronize the context (wait for pending operations)
     pub fn synchronize(&mut self) {

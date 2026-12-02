@@ -1,4 +1,4 @@
 [submodule "llama.cpp"]
 	path = llama.cpp
-	url = https://github.com/cognisoc/llama.cpp.git
+	url = https://github.com/local-llm-net/llama.cpp.git
 	branch = mullama-parity

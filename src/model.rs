@@ -166,8 +166,8 @@ impl Model {
             llama_params.main_gpu = params.main_gpu;
         }
         llama_params.vocab_only = params.vocab_only as sys::c_bool;
-        llama_params.use_mmap = params.use_mmap as sys::c_bool;
-        llama_params.use_mlock = params.use_mlock as sys::c_bool;
+        llama_params.load_mode =
+            sys::llama_load_mode::from_flags(params.use_mmap, params.use_mlock);
         llama_params.check_tensors = params.check_tensors as sys::c_bool;
         llama_params.use_extra_bufts = params.use_extra_bufts as sys::c_bool;
 
@@ -914,32 +914,32 @@ impl Model {
 
     /// Get FIM prefix token (for code infilling)
     pub fn token_fim_pre(&self) -> TokenId {
-        unsafe { sys::llama_token_fim_pre(self.inner.model_ptr) as TokenId }
+        unsafe { sys::llama_vocab_fim_pre(self.inner.vocab_ptr) as TokenId }
     }
 
     /// Get FIM suffix token
     pub fn token_fim_suf(&self) -> TokenId {
-        unsafe { sys::llama_token_fim_suf(self.inner.model_ptr) as TokenId }
+        unsafe { sys::llama_vocab_fim_suf(self.inner.vocab_ptr) as TokenId }
     }
 
     /// Get FIM middle token
     pub fn token_fim_mid(&self) -> TokenId {
-        unsafe { sys::llama_token_fim_mid(self.inner.model_ptr) as TokenId }
+        unsafe { sys::llama_vocab_fim_mid(self.inner.vocab_ptr) as TokenId }
     }
 
     /// Get FIM pad token
     pub fn token_fim_pad(&self) -> TokenId {
-        unsafe { sys::llama_token_fim_pad(self.inner.model_ptr) as TokenId }
+        unsafe { sys::llama_vocab_fim_pad(self.inner.vocab_ptr) as TokenId }
     }
 
     /// Get FIM rep token
     pub fn token_fim_rep(&self) -> TokenId {
-        unsafe { sys::llama_token_fim_rep(self.inner.model_ptr) as TokenId }
+        unsafe { sys::llama_vocab_fim_rep(self.inner.vocab_ptr) as TokenId }
     }
 
     /// Get FIM sep token
     pub fn token_fim_sep(&self) -> TokenId {
-        unsafe { sys::llama_token_fim_sep(self.inner.model_ptr) as TokenId }
+        unsafe { sys::llama_vocab_fim_sep(self.inner.vocab_ptr) as TokenId }
     }
 
     // ==================== Model Persistence ====================

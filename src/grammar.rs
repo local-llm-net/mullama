@@ -586,18 +586,19 @@ impl CompiledGrammar {
         trigger_words: &[&str],
         trigger_tokens: &[i32],
     ) -> Result<*mut sys::llama_sampler, MullamaError> {
-        // Convert trigger words to CStrings
+        // llama.cpp takes regex trigger patterns matched from the start of
+        // the output; the grammar sees the text from the first group on.
         let c_trigger_words: Vec<CString> = trigger_words
             .iter()
-            .map(|s| CString::new(*s))
+            .map(|w| CString::new(format!("[\\s\\S]*?({}[\\s\\S]*)", ecma_regex_escape(w))))
             .collect::<Result<Vec<_>, _>>()
             .map_err(|_| MullamaError::GrammarError("Invalid trigger word".to_string()))?;
 
         let c_trigger_ptrs: Vec<*const std::os::raw::c_char> =
             c_trigger_words.iter().map(|s| s.as_ptr()).collect();
 
-        let sampler = sys::llama_sampler_init_grammar_lazy(
-            model,
+        let sampler = sys::llama_sampler_init_grammar_lazy_patterns(
+            sys::llama_model_get_vocab(model),
             self.gbnf_string.as_ptr(),
             self.root_rule.as_ptr(),
             c_trigger_ptrs.as_ptr(),
@@ -841,4 +842,16 @@ name ::= [A-Z] [a-z]+"#;
         let reparsed = Grammar::from_gbnf(&generated_gbnf).unwrap();
         assert_eq!(reparsed.rules.len(), grammar.rules.len());
     }
+}
+
+/// Escape `s` for an ECMAScript (std::regex) pattern.
+fn ecma_regex_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() * 2);
+    for c in s.chars() {
+        if "\\^$.|?*+()[]{}/".contains(c) {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
 }

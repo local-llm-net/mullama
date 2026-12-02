@@ -329,7 +329,7 @@ impl ControlVector {
         }
 
         let result = unsafe {
-            sys::llama_control_vector_apply(
+            sys::llama_set_adapter_cvec(
                 ctx.as_ptr(),
                 data.as_ptr(),
                 data.len(),

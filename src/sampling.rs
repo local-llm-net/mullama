@@ -101,8 +101,8 @@ impl Sampler {
         eta: f32,
         m: i32,
     ) -> Result<Self, MullamaError> {
-        let vocab_ptr = unsafe { sys::llama_model_get_vocab(model.as_ptr()) };
-        let sampler_ptr = unsafe { sys::llama_sampler_init_mirostat(vocab_ptr, seed, tau, eta, m) };
+        let n_vocab = model.vocab_size();
+        let sampler_ptr = unsafe { sys::llama_sampler_init_mirostat(n_vocab, seed, tau, eta, m) };
         Self::from_ptr(sampler_ptr, Some(model), "mirostat")
     }
 
@@ -138,9 +138,11 @@ impl Sampler {
 
     /// Create a penalties sampler for repetition control
     ///
-    /// Note: The new llama.cpp API simplified this sampler - it no longer takes
-    /// vocab, special_eos_id, linefeed_id, penalize_nl, or ignore_eos parameters.
+    /// `n_vocab` is the model's vocabulary size (`Model::vocab_size`).
+    /// `penalty_last_n` counts the last tokens to penalize; 0 (or negative)
+    /// disables the penalty.
     pub fn penalties(
+        n_vocab: i32,
         penalty_last_n: i32,
         penalty_repeat: f32,
         penalty_freq: f32,
@@ -148,6 +150,7 @@ impl Sampler {
     ) -> Result<Self, MullamaError> {
         let sampler_ptr = unsafe {
             sys::llama_sampler_init_penalties(
+                n_vocab,
                 penalty_last_n,
                 penalty_repeat,
                 penalty_freq,
@@ -179,9 +182,14 @@ impl Sampler {
         Self::from_ptr(sampler_ptr, None, "logit-bias")
     }
 
-    /// Create a softmax sampler (normalizes probabilities)
+    /// Create a softmax sampler.
+    ///
+    /// llama.cpp removed its standalone softmax sampler: the selecting
+    /// samplers (`dist`, mirostat) normalize the probabilities themselves.
+    /// Kept for API compatibility as a pass-through (temperature 1.0).
+    #[deprecated(since = "0.5.0", note = "selecting samplers apply softmax themselves")]
     pub fn softmax() -> Result<Self, MullamaError> {
-        let sampler_ptr = unsafe { sys::llama_sampler_init_softmax() };
+        let sampler_ptr = unsafe { sys::llama_sampler_init_temp(1.0) };
         Self::from_ptr(sampler_ptr, None, "softmax")
     }
 
@@ -202,9 +210,10 @@ impl Sampler {
     /// Create a DRY (Don't Repeat Yourself) sampler
     ///
     /// Penalizes repetition at the n-gram level.
+    ///
+    /// `penalty_last_n` counts the last tokens to scan; 0 disables the penalty.
     pub fn dry(
         model: Arc<Model>,
-        n_ctx_train: i32,
         multiplier: f32,
         base: f32,
         allowed_length: i32,
@@ -223,7 +232,6 @@ impl Sampler {
         let sampler_ptr = unsafe {
             sys::llama_sampler_init_dry(
                 vocab_ptr,
-                n_ctx_train,
                 multiplier,
                 base,
                 allowed_length,
@@ -780,7 +788,16 @@ impl SamplerParams {
         let mut chain = SamplerChain::default();
         let add_grammar = |chain: &mut SamplerChain| -> Result<(), MullamaError> {
             if let Some(gbnf) = grammar_gbnf {
-                chain.add(Sampler::grammar(model.clone(), gbnf, "root")?);
+                let mut sampler = Sampler::grammar(model.clone(), gbnf, "root")?;
+                // A grammar from a chat template can start with the
+                // generation prompt the template already put in the prompt
+                // (see `GRAMMAR_PREFILL_TAG`); advance the grammar past it.
+                if let Some(prefill) = grammar_prefill(gbnf) {
+                    for token in model.tokenize(&prefill, false, true)? {
+                        sampler.accept(token);
+                    }
+                }
+                chain.add(sampler);
             }
             Ok(())
         };
@@ -793,6 +810,7 @@ impl SamplerParams {
             if self.penalty_repeat != 1.0 || self.penalty_freq != 0.0 || self.penalty_present != 0.0
             {
                 chain.add(Sampler::penalties(
+                    model.vocab_size(),
                     self.penalty_last_n,
                     self.penalty_repeat,
                     self.penalty_freq,
@@ -807,6 +825,7 @@ impl SamplerParams {
         // Add penalties first (simplified API - no longer needs vocab/model)
         if self.penalty_repeat != 1.0 || self.penalty_freq != 0.0 || self.penalty_present != 0.0 {
             let penalties = Sampler::penalties(
+                model.vocab_size(),
                 self.penalty_last_n,
                 self.penalty_repeat,
                 self.penalty_freq,
@@ -870,3 +889,15 @@ unsafe impl Send for SamplerChain {}
 // Do NOT call SamplerChain methods concurrently from multiple threads
 // without a Mutex or RwLock.
 unsafe impl Sync for SamplerChain {}
+
+/// First-line tag a GBNF grammar can carry to say which text (a JSON string)
+/// the grammar must be advanced past before sampling:
+/// `# mullama-prefill: "<|im_start|>assistant\n"`. A GBNF comment, so the
+/// grammar itself is unchanged.
+pub const GRAMMAR_PREFILL_TAG: &str = "# mullama-prefill: ";
+
+fn grammar_prefill(gbnf: &str) -> Option<String> {
+    let first = gbnf.lines().next()?;
+    let json = first.strip_prefix(GRAMMAR_PREFILL_TAG)?;
+    serde_json::from_str::<String>(json).ok().filter(|s| !s.is_empty())
+}

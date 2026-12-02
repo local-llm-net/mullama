@@ -342,12 +342,12 @@ impl MtmdParams {
             use_gpu: self.use_gpu,
             print_timings: self.print_timings,
             n_threads: self.n_threads,
-            image_marker: default.image_marker, // deprecated, keep default
-            media_marker: default.media_marker, // keep default, custom set later
             flash_attn_type: self.flash_attn_type,
             warmup: self.warmup,
             image_min_tokens: self.image_min_tokens.unwrap_or(default.image_min_tokens),
             image_max_tokens: self.image_max_tokens.unwrap_or(default.image_max_tokens),
+            // device, markers, callbacks, batch_max_tokens: upstream defaults
+            ..default
         }
     }
 }
@@ -438,7 +438,7 @@ impl MtmdContext {
 
     /// Get the audio bitrate (sample rate) if audio is supported
     pub fn audio_bitrate(&self) -> Option<i32> {
-        let rate = unsafe { sys::mtmd_get_audio_bitrate(self.ptr) };
+        let rate = unsafe { sys::mtmd_get_audio_sample_rate(self.ptr) };
         if rate < 0 {
             None
         } else {
@@ -446,9 +446,9 @@ impl MtmdContext {
         }
     }
 
-    /// Check if non-causal attention is needed for decoding
-    pub fn needs_non_causal(&self) -> bool {
-        unsafe { sys::mtmd_decode_use_non_causal(self.ptr) }
+    /// Check if non-causal attention is needed for decoding `chunk`
+    pub fn needs_non_causal(&self, chunk: &InputChunk) -> bool {
+        unsafe { sys::mtmd_decode_use_non_causal(self.ptr, chunk.ptr) }
     }
 
     /// Check if M-RoPE is used
@@ -465,7 +465,7 @@ impl MtmdContext {
         let path_c = CString::new(path)
             .map_err(|_| MullamaError::InvalidInput("Path contains null byte".to_string()))?;
 
-        let ptr = unsafe { sys::mtmd_helper_bitmap_init_from_file(self.ptr, path_c.as_ptr()) };
+        let ptr = unsafe { sys::mullama_mtmd_bitmap_from_file(self.ptr, path_c.as_ptr()) };
 
         if ptr.is_null() {
             return Err(MullamaError::MultimodalError(format!(
@@ -479,8 +479,7 @@ impl MtmdContext {
 
     /// Load a bitmap from a buffer (image or audio file data)
     pub fn bitmap_from_buffer(&self, data: &[u8]) -> Result<Bitmap, MullamaError> {
-        let ptr =
-            unsafe { sys::mtmd_helper_bitmap_init_from_buf(self.ptr, data.as_ptr(), data.len()) };
+        let ptr = unsafe { sys::mullama_mtmd_bitmap_from_buf(self.ptr, data.as_ptr(), data.len()) };
 
         if ptr.is_null() {
             return Err(MullamaError::MultimodalError(
@@ -513,6 +512,7 @@ impl MtmdContext {
 
         let input_text = sys::mtmd_input_text {
             text: text_c.as_ptr(),
+            text_len: text.len(),
             add_special: true,
             parse_special: true,
         };

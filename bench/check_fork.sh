@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Assert the llama.cpp submodule still points at the cognisoc fork and matches
-# the parent repo's pinned SHA. Run before a build, or wire into CI.
+# Assert the llama.cpp submodule still points at the local-llm-net fork and
+# matches the parent repo's pinned SHA. Run before a build, or wire into CI.
 #
-# Background: mullama pins `cognisoc/llama.cpp` (branch `mullama-parity`), which
-# carries the "Align native core with Ollama 0.24.0" patch. A stray
-# `git submodule update --remote` or a manual `git checkout` against upstream
-# silently drops that patch. This guard catches both.
+# Background: mullama pins `local-llm-net/llama.cpp` (branch `mullama-parity`,
+# an upstream ggml-org release tag plus any mullama-side patches). A stray
+# `git submodule update --remote` or a manual `git checkout` silently moves the
+# engine off the tested commit. This guard catches both.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
-expected_url="https://github.com/cognisoc/llama.cpp.git"
+expected_url="https://github.com/local-llm-net/llama.cpp.git"
 actual_url="$(git -C llama.cpp remote get-url origin 2>/dev/null || true)"
 if [[ "$actual_url" != "$expected_url" ]]; then
   echo "error: llama.cpp submodule remote is '$actual_url'" >&2

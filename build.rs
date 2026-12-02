@@ -6,20 +6,26 @@ use std::process::Command;
 /// The llama.cpp source to use when the submodule isn't checked out (e.g.
 /// `cargo install` from crates.io, or a clone without `--recurse-submodules`).
 ///
-/// This MUST be the cognisoc fork at the exact commit the `llama.cpp` submodule
-/// pins, NOT stock upstream `ggml-org/llama.cpp`. The fork carries the
-/// "Align native core with Ollama 0.24.0" patch that mullama's Ollama parity
-/// depends on; downloading upstream instead would silently reintroduce the
-/// parity gap. Keep this commit in sync with `.gitmodules` + the submodule when
-/// bumping llama.cpp. A pinned commit SHA (not a branch) makes the build
-/// reproducible — a branch can move out from under a published release.
-const LLAMA_CPP_VERSION: &str = "55bb64ad5fbfe8e29b158e209a96ae0238f4df41";
-const LLAMA_CPP_REPO: &str = "https://github.com/cognisoc/llama.cpp";
+/// This MUST be the local-llm-net fork at the exact commit the `llama.cpp`
+/// submodule pins (branch `mullama-parity`). Since 0.5.0 that branch is a
+/// plain ggml-org release tag (b12916, which carries Inkling 2 Mini's
+/// `inkling2_loop` architecture and the LFM2.5 tool-call parser); any
+/// mullama-side patches go on top of it in the fork. Keep this commit in sync
+/// with `.gitmodules` + the submodule when bumping llama.cpp. A pinned commit
+/// SHA (not a branch) makes the build reproducible: a branch can move out
+/// from under a published release.
+const LLAMA_CPP_VERSION: &str = "e5cd6e34ba1070a3e39c49d2388d7f188ef4fe35";
+const LLAMA_CPP_REPO: &str = "https://github.com/local-llm-net/llama.cpp";
+/// Upstream release tag the pinned commit corresponds to (reported by
+/// `mullama serve` as the native core baseline).
+const LLAMA_CPP_TAG: &str = "b12916";
 
 fn main() {
     // Tell cargo to invalidate the built crate whenever wrapper files change
     println!("cargo:rerun-if-changed=wrapper.h");
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=shim/mullama_mtmd_shim.c");
+    println!("cargo:rerun-if-changed=shim/mullama_chat_shim.cpp");
     println!("cargo:rerun-if-env-changed=LLAMA_CUDA");
     println!("cargo:rerun-if-env-changed=LLAMA_METAL");
     println!("cargo:rerun-if-env-changed=LLAMA_HIPBLAS");
@@ -40,15 +46,11 @@ fn main() {
     println!("cargo:rerun-if-env-changed=MULLAMA_STATIC");
     println!("cargo:rerun-if-env-changed=MULLAMA_LTO");
     println!("cargo:rerun-if-env-changed=MULLAMA_OPENMP");
-    // The cognisoc fork branch tip the bundled llama.cpp submodule tracks.
-    // Was "ollama-v0.24.0" while the fork carried the Ollama-aligned squash
-    // (commit 55bb64a). After the top-down rebase onto upstream's
-    // `dev-metal` branch (per-op Metal source split + parallel kernel
-    // compile) the fork follows upstream master closely with mullama-side
-    // patches on top; Ollama-0.24.0's diff is largely absorbed into
-    // upstream now (mem_nvml.cpp / mem_hip.cpp / mem_dxgi_pdh.cpp etc.
-    // are all in upstream).
-    println!("cargo:rustc-env=MULLAMA_LLAMA_BASELINE=upstream-dev-metal");
+    // The upstream llama.cpp release the bundled submodule tracks.
+    println!(
+        "cargo:rustc-env=MULLAMA_LLAMA_BASELINE=llama.cpp-{}",
+        LLAMA_CPP_TAG
+    );
     println!("cargo:rerun-if-env-changed=LLAMA_CUDA_ARCHS");
     println!("cargo:rerun-if-env-changed=LLAMA_CUDA_FORCE_MMQ");
     println!("cargo:rerun-if-env-changed=LLAMA_CUDA_NO_PEER_COPY");
@@ -68,6 +70,20 @@ fn main() {
         println!("cargo:rerun-if-changed={}", ui_dist_path.display());
         // Track all files in dist recursively
         track_ui_files(&ui_dist_path);
+    }
+
+    // The `cuda` / `vulkan` / `rocm` / `sycl` / `rpc` cargo features select
+    // the same llama.cpp backends as the LLAMA_* environment variables.
+    for (feature, var) in [
+        ("CARGO_FEATURE_CUDA", "LLAMA_CUDA"),
+        ("CARGO_FEATURE_VULKAN", "LLAMA_VULKAN"),
+        ("CARGO_FEATURE_ROCM", "LLAMA_HIPBLAS"),
+        ("CARGO_FEATURE_SYCL", "LLAMA_SYCL"),
+        ("CARGO_FEATURE_RPC", "LLAMA_RPC"),
+    ] {
+        if env::var_os(feature).is_some() && env::var_os(var).is_none() {
+            env::set_var(var, "1");
+        }
     }
 
     // Set up platform-specific configurations
@@ -90,6 +106,10 @@ fn main() {
 
     // Build the C++ library using CMake
     let dst = build_llama_cpp(&llama_cpp_path);
+
+    // C wrappers for helpers with by-value struct ABIs and for the C++
+    // chat-template / tool-call code in llama.cpp's common library (shim/).
+    build_shim(&llama_cpp_path, &dst);
 
     // Generate bindings
     generate_bindings(&llama_cpp_path, &dst);
@@ -392,10 +412,25 @@ fn build_llama_cpp(llama_cpp_path: &PathBuf) -> PathBuf {
         cmake_config.define("CMAKE_BUILD_TYPE", "Debug");
     }
 
-    // Platform-specific CMake configurations
-    if cfg!(target_os = "windows") {
-        cmake_config.define("CMAKE_GENERATOR_PLATFORM", "x64");
-        cmake_config.define("CMAKE_MSVC_RUNTIME_LIBRARY", "MultiThreadedDLL");
+    // Platform-specific CMake configurations (by target, not host)
+    if target_os() == "windows" {
+        // The Visual Studio generator's platform (ignored by Ninja).
+        let platform = match env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
+            Ok("aarch64") => "ARM64",
+            _ => "x64",
+        };
+        cmake_config.define("CMAKE_GENERATOR_PLATFORM", platform);
+        // Match the C runtime Rust links: `-C target-feature=+crt-static`
+        // gives a self-contained .exe that runs without the VC++ redistributable.
+        cmake_config.define(
+            "CMAKE_MSVC_RUNTIME_LIBRARY",
+            if crt_static() {
+                "MultiThreaded"
+            } else {
+                "MultiThreadedDLL"
+            },
+        );
+        cmake_config.define("CMAKE_POLICY_DEFAULT_CMP0091", "NEW");
     }
 
     // GPU acceleration configurations (using new GGML_* naming)
@@ -491,15 +526,7 @@ fn build_llama_cpp(llama_cpp_path: &PathBuf) -> PathBuf {
         cmake_config.define("GGML_ACCELERATE", "OFF");
     }
 
-    let gpu_backend = env::var("LLAMA_CUDA").is_ok()
-        || env::var("LLAMA_METAL").is_ok()
-        || env::var("LLAMA_HIPBLAS").is_ok()
-        || env::var("LLAMA_CLBLAST").is_ok()
-        || env::var("LLAMA_VULKAN").is_ok()
-        || env::var("LLAMA_SYCL").is_ok();
-    let shared = cfg!(all(target_os = "linux", target_arch = "x86_64"))
-        && env::var("MULLAMA_STATIC").is_err()
-        && !gpu_backend;
+    let shared = shared_llama();
 
     // Ollama uses runtime-dispatched x86 CPU variants. Native is incompatible
     // with GGML_BACKEND_DL; each shared variant supplies its own ISA flags.
@@ -560,12 +587,25 @@ fn build_llama_cpp(llama_cpp_path: &PathBuf) -> PathBuf {
         cmake_config.define("GGML_BACKEND_SHARED", "ON");
         cmake_config.define("GGML_CPU_ALL_VARIANTS", "ON");
         cmake_config.define("GGML_SCHED_MAX_COPIES", "4");
+    } else {
+        // Explicitly OFF so a CMake cache left by a shared build (same
+        // OUT_DIR, different env) doesn't keep them on.
+        cmake_config.define("GGML_BACKEND_DL", "OFF");
+        cmake_config.define("GGML_BACKEND_SHARED", "OFF");
+        cmake_config.define("GGML_CPU_ALL_VARIANTS", "OFF");
     }
 
-    // Build common library (required for tools) and mtmd (multimodal) library
+    // The common library (chat templates / tool-call parsing, see
+    // shim/mullama_chat_shim.cpp) and the mtmd (multimodal) library; none of
+    // the llama.cpp tools, server or app binaries.
     cmake_config.define("LLAMA_BUILD_COMMON", "ON");
-    cmake_config.define("LLAMA_BUILD_TOOLS", "ON");
-    cmake_config.define("LLAMA_TOOLS_INSTALL", "ON");
+    cmake_config.define("LLAMA_BUILD_TOOLS", "OFF");
+    cmake_config.define("LLAMA_BUILD_MTMD", "ON");
+    cmake_config.define("LLAMA_BUILD_SERVER", "OFF");
+    cmake_config.define("LLAMA_BUILD_APP", "OFF");
+    cmake_config.define("LLAMA_BUILD_UI", "OFF");
+    cmake_config.define("LLAMA_TOOLS_INSTALL", "OFF");
+    cmake_config.define("LLAMA_OPENSSL", "OFF");
 
     let dst = cmake_config.build();
 
@@ -577,11 +617,27 @@ fn build_llama_cpp(llama_cpp_path: &PathBuf) -> PathBuf {
     // to include all symbols (Rust 1.61+ feature)
     if shared {
         link_shared_llama(&dst);
-    } else if cfg!(target_os = "windows") {
+    } else if target_os() == "windows" {
         println!("cargo:rustc-link-lib=static=llama");
-        println!("cargo:rustc-link-lib=static=ggml_static");
-        // Link mtmd for multimodal support
         println!("cargo:rustc-link-lib=static=mtmd");
+        println!("cargo:rustc-link-lib=static=ggml");
+        // Backend libraries that were built (one .lib per enabled backend).
+        for lib in [
+            "ggml-cuda",
+            "ggml-vulkan",
+            "ggml-blas",
+            "ggml-rpc",
+            "ggml-sycl",
+        ] {
+            if dst.join("lib").join(format!("{}.lib", lib)).exists() {
+                println!("cargo:rustc-link-lib=static={}", lib);
+            }
+        }
+        println!("cargo:rustc-link-lib=static=ggml-cpu");
+        println!("cargo:rustc-link-lib=static=ggml-base");
+        // ggml-cpu / ggml-base use these Win32 APIs.
+        println!("cargo:rustc-link-lib=advapi32");
+        println!("cargo:rustc-link-lib=shell32");
     } else if cfg!(target_os = "macos") {
         // On macOS, use +whole-archive,-bundle for proper symbol inclusion
         println!("cargo:rustc-link-lib=static:+whole-archive,-bundle=ggml-base");
@@ -655,7 +711,8 @@ fn build_llama_cpp(llama_cpp_path: &PathBuf) -> PathBuf {
         }
     } else if cfg!(target_os = "macos") {
         println!("cargo:rustc-link-lib=c++");
-    } else if cfg!(target_os = "windows") {
+    } else if target_os() == "windows" && !crt_static() {
+        // Static CRT (`+crt-static`) links libcmt instead, implicitly.
         println!("cargo:rustc-link-lib=msvcrt");
     }
 
@@ -717,7 +774,11 @@ fn link_shared_llama(dst: &Path) {
                 && !installed.contains(name)
             {
                 if let Err(error) = fs::remove_file(&path) {
-                    println!("cargo:warning=failed to remove {}: {}", path.display(), error);
+                    println!(
+                        "cargo:warning=failed to remove {}: {}",
+                        path.display(),
+                        error
+                    );
                 }
             }
         }
@@ -786,14 +847,21 @@ fn configure_opencl_linking() {
 fn configure_vulkan_linking() {
     // Try VULKAN_SDK environment variable first
     if let Ok(vulkan_sdk) = env::var("VULKAN_SDK") {
-        if cfg!(target_os = "windows") {
+        if target_os() == "windows" {
+            // The SDK's ARM64 component installs its import libs separately.
+            if env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("aarch64") {
+                let arm = Path::new(&vulkan_sdk).join("Lib-ARM64");
+                if arm.exists() {
+                    println!("cargo:rustc-link-search=native={}", arm.display());
+                }
+            }
             println!("cargo:rustc-link-search=native={}\\Lib", vulkan_sdk);
         } else {
             println!("cargo:rustc-link-search=native={}/lib", vulkan_sdk);
         }
     }
 
-    if cfg!(target_os = "windows") {
+    if target_os() == "windows" {
         println!("cargo:rustc-link-lib=vulkan-1");
     } else if cfg!(target_os = "macos") {
         // MoltenVK on macOS
@@ -903,8 +971,7 @@ fn add_linux_system_include_paths(builder: bindgen::Builder) -> bindgen::Builder
         let stderr = String::from_utf8_lossy(&output.stderr);
         for line in stderr.lines() {
             let line = line.trim();
-            if line.starts_with('/') && !line.contains(' ') && std::path::Path::new(line).exists()
-            {
+            if line.starts_with('/') && !line.contains(' ') && std::path::Path::new(line).exists() {
                 builder = builder.clang_arg(format!("-isystem{}", line));
             }
         }
@@ -916,4 +983,86 @@ fn add_linux_system_include_paths(builder: bindgen::Builder) -> bindgen::Builder
 #[cfg(not(target_os = "linux"))]
 fn add_linux_system_include_paths(builder: bindgen::Builder) -> bindgen::Builder {
     builder
+}
+
+/// The target OS being built for (build scripts run on the host, so
+/// `cfg!(target_os)` here describes the host, not the target).
+fn target_os() -> String {
+    env::var("CARGO_CFG_TARGET_OS").unwrap_or_default()
+}
+
+/// Whether the target links the C runtime statically (`+crt-static`).
+fn crt_static() -> bool {
+    env::var("CARGO_CFG_TARGET_FEATURE")
+        .map(|f| f.split(',').any(|x| x == "crt-static"))
+        .unwrap_or(false)
+}
+
+/// Compile the C/C++ shims in `shim/` against the llama.cpp headers and link
+/// the llama.cpp `common` library the chat shim uses.
+fn build_shim(llama_cpp_path: &Path, dst: &Path) {
+    cc::Build::new()
+        .file("shim/mullama_mtmd_shim.c")
+        .include(llama_cpp_path.join("include"))
+        .include(llama_cpp_path.join("ggml").join("include"))
+        .include(llama_cpp_path.join("tools").join("mtmd"))
+        .warnings(false)
+        .compile("mullama_shim");
+
+    let mut chat = cc::Build::new();
+    chat.cpp(true)
+        .file("shim/mullama_chat_shim.cpp")
+        .include(llama_cpp_path.join("include"))
+        .include(llama_cpp_path.join("ggml").join("include"))
+        .include(llama_cpp_path.join("common"))
+        .include(llama_cpp_path.join("vendor"))
+        .warnings(false);
+    if target_os() == "windows" {
+        chat.flag_if_supported("/std:c++17").flag_if_supported("/EHsc");
+    } else {
+        chat.flag_if_supported("-std=c++17");
+    }
+    chat.compile("mullama_chat_shim");
+
+    // llama-common (installed) and its private static deps (build tree).
+    let build = dst.join("build");
+    println!("cargo:rustc-link-search=native={}", build.join("common").display());
+    println!(
+        "cargo:rustc-link-search=native={}",
+        build.join("vendor").join("cpp-httplib").display()
+    );
+    for sub in ["Release", "Debug", "RelWithDebInfo"] {
+        let common_dir = build.join("common").join(sub);
+        if common_dir.exists() {
+            println!("cargo:rustc-link-search=native={}", common_dir.display());
+        }
+        let httplib_dir = build.join("vendor").join("cpp-httplib").join(sub);
+        if httplib_dir.exists() {
+            println!("cargo:rustc-link-search=native={}", httplib_dir.display());
+        }
+    }
+    if shared_llama() {
+        println!("cargo:rustc-link-lib=dylib=llama-common");
+    } else {
+        println!("cargo:rustc-link-lib=static=llama-common");
+        println!("cargo:rustc-link-lib=static=llama-common-base");
+        println!("cargo:rustc-link-lib=static=cpp-httplib");
+    }
+    if target_os() == "windows" {
+        println!("cargo:rustc-link-lib=ws2_32");
+    }
+}
+
+/// Whether llama.cpp is built as shared libraries with runtime-selected CPU
+/// variants (Linux x86_64 CPU-only builds, unless MULLAMA_STATIC is set).
+fn shared_llama() -> bool {
+    let gpu_backend = env::var("LLAMA_CUDA").is_ok()
+        || env::var("LLAMA_METAL").is_ok()
+        || env::var("LLAMA_HIPBLAS").is_ok()
+        || env::var("LLAMA_CLBLAST").is_ok()
+        || env::var("LLAMA_VULKAN").is_ok()
+        || env::var("LLAMA_SYCL").is_ok();
+    cfg!(all(target_os = "linux", target_arch = "x86_64"))
+        && env::var("MULLAMA_STATIC").is_err()
+        && !gpu_backend
 }

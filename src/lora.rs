@@ -72,8 +72,18 @@ impl LoRAAdapter {
     /// # Returns
     /// Result indicating success or failure
     pub fn apply(&self, ctx: &mut Context) -> Result<(), MullamaError> {
-        let result =
-            unsafe { sys::llama_set_adapter_lora(ctx.as_ptr(), self.adapter_ptr, self.scale) };
+        // llama.cpp sets the whole adapter list at once; this makes the
+        // context use exactly this adapter. Use `LoRAManager` for several.
+        let mut adapters = [self.adapter_ptr];
+        let mut scales = [self.scale];
+        let result = unsafe {
+            sys::llama_set_adapters_lora(
+                ctx.as_ptr(),
+                adapters.as_mut_ptr(),
+                1,
+                scales.as_mut_ptr(),
+            )
+        };
 
         if result != 0 {
             return Err(MullamaError::LoRAError(
@@ -89,7 +99,15 @@ impl LoRAAdapter {
     /// # Arguments
     /// * `ctx` - The context to remove the adapter from
     pub fn remove(&self, ctx: &mut Context) -> Result<(), MullamaError> {
-        let result = unsafe { sys::llama_rm_adapter_lora(ctx.as_ptr(), self.adapter_ptr) };
+        // llama.cpp has no per-adapter removal any more: clear the list.
+        let result = unsafe {
+            sys::llama_set_adapters_lora(
+                ctx.as_ptr(),
+                std::ptr::null_mut(),
+                0,
+                std::ptr::null_mut(),
+            )
+        };
 
         if result != 0 {
             return Err(MullamaError::LoRAError(
@@ -138,7 +156,7 @@ unsafe impl Sync for LoRAAdapter {}
 /// Clear all LoRA adapters from a context
 pub fn clear_adapters(ctx: &mut Context) {
     unsafe {
-        sys::llama_clear_adapter_lora(ctx.as_ptr());
+        sys::llama_set_adapters_lora(ctx.as_ptr(), std::ptr::null_mut(), 0, std::ptr::null_mut());
     }
 }
 
@@ -188,20 +206,26 @@ impl LoRAManager {
 
     /// Apply all active adapters to a context
     pub fn apply_to_context(&self, ctx: &mut Context) -> Result<(), MullamaError> {
+        let mut adapters = Vec::with_capacity(self.active_adapters.len());
+        let mut scales = Vec::with_capacity(self.active_adapters.len());
         for (idx, scale) in &self.active_adapters {
             if let Some(adapter) = self.adapters.get(*idx) {
-                // Note: We need to be careful here - we're creating a temporary
-                // that shares the pointer but we don't want it to be freed
-                let result = unsafe {
-                    sys::llama_set_adapter_lora(ctx.as_ptr(), adapter.adapter_ptr, *scale)
-                };
-                if result != 0 {
-                    return Err(MullamaError::LoRAError(format!(
-                        "Failed to apply LoRA adapter at index {}",
-                        idx
-                    )));
-                }
+                adapters.push(adapter.adapter_ptr);
+                scales.push(*scale);
             }
+        }
+        let result = unsafe {
+            sys::llama_set_adapters_lora(
+                ctx.as_ptr(),
+                adapters.as_mut_ptr(),
+                adapters.len(),
+                scales.as_mut_ptr(),
+            )
+        };
+        if result != 0 {
+            return Err(MullamaError::LoRAError(
+                "Failed to apply LoRA adapters".to_string(),
+            ));
         }
         Ok(())
     }
