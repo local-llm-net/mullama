@@ -437,6 +437,16 @@ fn build_llama_cpp(llama_cpp_path: &PathBuf) -> PathBuf {
             },
         );
         cmake_config.define("CMAKE_POLICY_DEFAULT_CMP0091", "NEW");
+        // cmake-rs replaces CMake's default C++ flags, which carry /EHsc.
+        // MSVC only warns about try/throw without it, but clang-cl (the
+        // ARM64 toolset above) refuses them, and llama.cpp's vendored
+        // cpp-httplib uses exceptions.
+        cmake_config.cxxflag("/EHsc");
+    } else {
+        // The static llama.cpp/ggml libraries also go into mullama-ffi's
+        // shared library, which needs position-independent objects (nvcc's
+        // CUDA objects included).
+        cmake_config.define("CMAKE_POSITION_INDEPENDENT_CODE", "ON");
     }
 
     // GPU acceleration configurations (using new GGML_* naming)

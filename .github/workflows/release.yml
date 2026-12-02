@@ -300,6 +300,13 @@ jobs:
           TD="${CARGO_TARGET_DIR:-target}"
           BIN="${TD//\\//}/${{ matrix.target_triple }}/release/${BINARY_NAME}"
           [ -f "$BIN.exe" ] && BIN="$BIN.exe"
+          if [[ "${{ matrix.suffix }}" == *cuda* && "$RUNNER_OS" == "Windows" ]]; then
+            # Needs the NVIDIA driver's nvcuda.dll to start, which hosted
+            # runners don't have: check the file only.
+            test -s "$BIN"
+            echo "::notice::CUDA build not started (no NVIDIA driver on the runner)"
+            exit 0
+          fi
           "$BIN" --version
           "$BIN" serve --help | grep -q -- '--data-dir'
 
