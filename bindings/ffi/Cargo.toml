@@ -1,10 +1,10 @@
 [package]
 name = "mullama-ffi"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 description = "C ABI FFI layer for Mullama - enables bindings for Node.js, Python, PHP, Go"
 license = "MIT"
-repository = "https://github.com/cognisoc/mullama"
+repository = "https://github.com/local-llm-net/mullama"
 homepage = "https://mullama.cognisoc.com"
 documentation = "https://docs.cognisoc.com/mullama"
 authors = ["Cognisoc <support@cognisoc.com>"]

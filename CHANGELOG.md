@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.5.0] - Unreleased
+
+### Added
+- **Inkling 2 Mini** (Thinking Machines; 26B looped MoE, 3.4B active, Apache-2.0) via llama.cpp's mainline `inkling2_loop` architecture. Registry alias `inkling-2-mini` (`ggml-org/Inkling-2-Mini-GGUF`, IQ4_NL, ~17.6 GB).
+- **LFM2.5** (Liquid AI; `lfm2` / `lfm2moe`) registry aliases: `lfm2.5:350m`, `lfm2.5:1.2b` (QAD Q4_0), `lfm2.5:2.6b`, `lfm2.5:8b-a1b`, `lfm2.5:24b-a2b` (official `LiquidAI/*-GGUF` repos). LFM2.5 is under the LFM Open License v1.0, not Apache-2.0.
+- **Native tool calling** on `/v1/chat/completions`: requests with `tools` are rendered with the model's own GGUF chat template (Jinja, via llama.cpp's `common/chat`), and the reply is parsed by llama.cpp's per-model parsers into `message.tool_calls` with `finish_reason: "tool_calls"` (streamed requests get a `tool_calls` delta). `tool_choice: "required"` / a named function use the template's grammar. Tool-result turns (`role: "tool"`) are rendered natively. Reasoning text is returned separately in `thinking`. Previously tools were never shown to the model and replies were never parsed into `tool_calls`. (The Anthropic endpoint does not take tools yet.)
+- `mullama::chat_template` (`ChatTemplates`, `ChatRender`): the same template rendering and parsing as a library API.
+- The model registry (`configs/models.toml`) is built into the binary again and used when no `models.toml` override exists, so `mullama pull lfm2.5:2.6b` works out of the box (the file is now in the crate's include list, which is what broke 0.3.0).
+- `MULLAMA_HOME` / `mullama serve --data-dir <dir>`: keep everything mullama writes (state database, KV store, downloads, Ollama-registry cache, daemon config, log, pid, registry override) under one directory, for applications that embed a private instance.
+- `mullama serve` flags for running under a supervisor: `--host` / `--port` (aliases of `--http-addr` / `--http-port`), `--no-ipc` (HTTP only), `--no-ui` (don't serve `/ui`), `--exit-on-load-error`. The IPC socket defaults to `<data-dir>/mullama.sock` when a data dir is set.
+- `cuda` / `vulkan` / `rocm` / `sycl` / `rpc` cargo features now select the llama.cpp backend (previously only the `LLAMA_*` environment variables did).
+- Release builds: Linux x64 and arm64 Vulkan, Windows x64 CPU / Vulkan / CUDA, Windows arm64 CPU (+ Vulkan, experimental), macOS arm64 Metal and x64 CPU, Linux x64 CUDA. Windows builds link the C runtime statically; release binaries are portable (no `-march=native`) single executables. Each archive has a `.sha256`.
+
+### Changed
+- **llama.cpp synced to upstream b12916** (2026-12-02; `local-llm-net/llama.cpp` branch `mullama-parity`, commit `e5cd6e34`). The previous fork-only Metal source split is upstream now (#26561). The submodule and the `build.rs` download fallback point at `github.com/local-llm-net/llama.cpp`.
+- FFI declarations updated for the new llama.cpp ABI: `llama_model_params` (`load_mode` / `lazy_mode` replace `use_mmap` / `use_mlock` / `use_direct_io`; `load_mtp`), `llama_context_params` (`n_outputs_max_per_seq`, MoE cache fields; `defrag_thold` removed), `llama_model_quantize_params`, `llama_perf_context_data`, `mtmd_context_params`, `mtmd_input_text` (`text_len`), `ggml_type` and RoPE type values, and the penalties / DRY / mirostat sampler signatures. LoRA uses `llama_set_adapters_lora`; control vectors use `llama_set_adapter_cvec`.
+- `Sampler::penalties` takes the vocabulary size first; `Sampler::dry` no longer takes `n_ctx_train`. `Sampler::softmax` and `Context::set_warmup` are deprecated no-ops (removed upstream).
+- `mullama serve` exits with an error when the HTTP port can't be bound (it used to keep running with IPC only), and stops gracefully on SIGTERM as well as Ctrl+C. An API key passed via `--api-key` / `MULLAMA_API_KEY` is no longer echoed to stdout.
+- Repository URLs point at `github.com/local-llm-net/mullama`.
+
+### Fixed
+- **Releases had no assets**: v0.4.0's release workflow stopped at the version check (`bindings/python/pyproject.toml` and `bindings/node/package.json` were still 0.3.1), which skipped every build and the GitHub Release upload. Versions are aligned, and the GitHub Release job now runs whenever the version check passed, attaching every archive that built.
+- Streaming chat tokenized the rendered prompt without parsing special tokens, so chat-template markers reached the model as plain text (garbled replies such as a lone `assistant`).
+- Streaming chunks reported the chunk counter as the OpenAI `choices[].index`; it is always 0 now.
+- The batched scheduler (default on macOS) accepted every sampled token twice, double-counting repetition penalties and aborting grammar-constrained requests.
+- Several FFI declarations had drifted from llama.cpp (wrong argument lists for the FIM token getters, lazy grammar and mirostat samplers; struct sizes for quantize params and perf data), which could corrupt memory when those APIs were used.
+- `build.rs` no longer builds llama.cpp's tools, server and app binaries (only the libraries mullama links), and builds without OpenSSL.
+- `build.rs` switching between shared and static llama.cpp builds in the same target dir failed on a stale CMake cache; Windows builds used the host (not target) architecture and always the dynamic CRT.
+
 ## [0.4.0] - 2026-06-26
 
 ### Added

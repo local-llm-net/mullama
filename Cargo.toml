@@ -3,13 +3,13 @@ members = [".", "bindings/ffi", "bindings/python", "bindings/node"]
 
 [package]
 name = "mullama"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 rust-version = "1.75"
 authors = ["Cognisoc <support@cognisoc.com>"]
 description = "Comprehensive Rust bindings for llama.cpp with memory-safe API and advanced features"
 license = "MIT"
-repository = "https://github.com/cognisoc/mullama"
+repository = "https://github.com/local-llm-net/mullama"
 documentation = "https://docs.cognisoc.com/mullama"
 homepage = "https://mullama.cognisoc.com"
 readme = "README.md"
@@ -21,8 +21,10 @@ include = [
     "/examples/**/*",
     "/tests/**/*",
     "/configs/modelfiles/**/*",
+    "/configs/models.toml",
     "/build.rs",
     "/wrapper.h",
+    "/shim/**/*",
     "/Cargo.toml",
     "/Cargo.lock",
     "/LICENSE",

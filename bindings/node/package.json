@@ -1,6 +1,6 @@
 {
   "name": "mullama",
-  "version": "0.3.1",
+  "version": "0.5.0",
   "description": "Local LLM inference for Node.js — run Llama, Qwen, DeepSeek, Mistral, Phi, and Gemma GGUF models with native llama.cpp performance. Drop-in alternative to node-llama-cpp and ollama.",
   "main": "index.js",
   "types": "index.d.ts",
@@ -66,11 +66,11 @@
   "license": "MIT",
   "homepage": "https://docs.cognisoc.com/mullama/bindings/nodejs/",
   "bugs": {
-    "url": "https://github.com/cognisoc/mullama/issues"
+    "url": "https://github.com/local-llm-net/mullama/issues"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/cognisoc/mullama",
+    "url": "https://github.com/local-llm-net/mullama",
     "directory": "bindings/node"
   }
 }
