@@ -387,6 +387,9 @@ mod downloader {
             if let Ok(custom_dir) = std::env::var("MULLAMA_CACHE_DIR") {
                 return Ok(PathBuf::from(custom_dir));
             }
+            if let Some(home) = crate::paths::home_override() {
+                return Ok(home.join(MODELS_SUBDIR));
+            }
             if let Some(cache) = dirs::cache_dir() {
                 return Ok(cache.join(CACHE_DIR).join(MODELS_SUBDIR));
             }
@@ -812,10 +815,14 @@ mod downloader {
                 Err(e) => {
                     eprintln!("[WARN] Failed to create HfDownloader: {}", e);
                     Self {
-                        cache_dir: dirs::cache_dir()
-                            .unwrap_or_else(|| PathBuf::from("/tmp"))
-                            .join("mullama")
-                            .join("models"),
+                        cache_dir: crate::paths::home_override()
+                            .map(|h| h.join("models"))
+                            .unwrap_or_else(|| {
+                                dirs::cache_dir()
+                                    .unwrap_or_else(|| PathBuf::from("/tmp"))
+                                    .join("mullama")
+                                    .join("models")
+                            }),
                         client: reqwest::Client::new(),
                         hf_token: None,
                     }

@@ -33,10 +33,14 @@ pub struct HFClient {
 impl HFClient {
     /// Create a new HF client with default settings
     pub fn new() -> Self {
-        let download_dir = dirs::cache_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("mullama")
-            .join("models");
+        let download_dir = crate::paths::home_override()
+            .map(|h| h.join("models"))
+            .unwrap_or_else(|| {
+                dirs::cache_dir()
+                    .unwrap_or_else(|| PathBuf::from("."))
+                    .join("mullama")
+                    .join("models")
+            });
 
         Self {
             download_dir,

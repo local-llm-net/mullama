@@ -95,6 +95,7 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 pub mod arena;
 pub mod batch;
 pub mod capabilities;
+pub mod chat_template;
 pub mod context;
 pub mod embedding;
 pub mod error;
@@ -141,6 +142,7 @@ pub mod hf;
 pub mod int4_rotation;
 pub mod lora;
 pub mod modelfile;
+pub mod paths;
 pub mod presets;
 pub mod prompt_lookup;
 pub mod speculative;
@@ -336,7 +338,7 @@ impl Model {
         VocabInfo {
             bos_token: unsafe { sys::llama_vocab_bos(vocab_ptr) },
             eos_token: unsafe { sys::llama_vocab_eos(vocab_ptr) },
-            cls_token: unsafe { sys::llama_vocab_cls(vocab_ptr) },
+            cls_token: unsafe { sys::llama_vocab_bos(vocab_ptr) }, // llama.cpp: CLS is BOS
             sep_token: unsafe { sys::llama_vocab_sep(vocab_ptr) },
             nl_token: unsafe { sys::llama_vocab_nl(vocab_ptr) },
             pad_token: unsafe { sys::llama_vocab_pad(vocab_ptr) },

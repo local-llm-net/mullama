@@ -36,6 +36,9 @@ pub struct HttpConfig {
     pub max_concurrent_requests: usize,
     /// Maximum requests per second
     pub max_requests_per_second: u64,
+    /// Serve the web UI under `/ui` (only has an effect when the binary was
+    /// built with the `embedded-ui` feature)
+    pub serve_ui: bool,
 }
 
 impl Default for HttpConfig {
@@ -48,6 +51,7 @@ impl Default for HttpConfig {
             max_request_body_bytes: 2 * 1024 * 1024,
             max_concurrent_requests: 64,
             max_requests_per_second: 200,
+            serve_ui: true,
         }
     }
 }

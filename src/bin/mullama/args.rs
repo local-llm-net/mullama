@@ -46,12 +46,31 @@ pub(crate) enum Commands {
         model: Vec<String>,
         #[arg(long)]
         mmproj: Option<PathBuf>,
-        #[arg(short, long, default_value = DEFAULT_SOCKET)]
-        socket: String,
-        #[arg(short = 'p', long, default_value_t = DEFAULT_HTTP_PORT)]
+        /// IPC socket for the `mullama` CLI/TUI clients. Defaults to
+        /// `ipc:///tmp/mullama.sock` (`ipc://mullama` on Windows), or to
+        /// `ipc://<data-dir>/mullama.sock` when a data dir is set.
+        #[arg(short, long)]
+        socket: Option<String>,
+        /// Don't open the IPC socket at all (HTTP only).
+        #[arg(long)]
+        no_ipc: bool,
+        /// HTTP port (0 disables HTTP).
+        #[arg(short = 'p', long, visible_alias = "port", default_value_t = DEFAULT_HTTP_PORT)]
         http_port: u16,
-        #[arg(long, default_value = "127.0.0.1")]
+        /// HTTP bind address.
+        #[arg(long, visible_alias = "host", default_value = "127.0.0.1")]
         http_addr: String,
+        /// Keep every file mullama writes (state, caches, downloads, log, pid)
+        /// under this directory. Same as setting MULLAMA_HOME.
+        #[arg(long, value_name = "DIR")]
+        data_dir: Option<PathBuf>,
+        /// Don't serve the web UI under /ui.
+        #[arg(long)]
+        no_ui: bool,
+        /// Exit with status 1 if any --model fails to load (instead of
+        /// logging it and serving the rest).
+        #[arg(long)]
+        exit_on_load_error: bool,
         #[arg(long)]
         api_key: Option<String>,
         #[arg(long)]

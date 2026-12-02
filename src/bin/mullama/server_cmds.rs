@@ -12,7 +12,9 @@ use crate::shared::{derive_alias_from_path, generate_api_key, is_loopback_http_a
 pub(crate) async fn run_server(
     models: Vec<String>,
     mmproj: Option<PathBuf>,
-    socket: String,
+    socket: Option<String>,
+    no_ui: bool,
+    exit_on_load_error: bool,
     http_port: u16,
     http_addr: String,
     api_key: Option<String>,
@@ -57,7 +59,9 @@ pub(crate) async fn run_server(
     mullama::backend_init();
 
     let spawn_config = mullama::daemon::SpawnConfig {
-        socket: socket.clone(),
+        socket: socket
+            .clone()
+            .unwrap_or_else(|| mullama::daemon::DEFAULT_SOCKET.to_string()),
         http_port,
         http_addr: http_addr.clone(),
         api_key: resolved_api_key.clone(),
@@ -78,7 +82,13 @@ pub(crate) async fn run_server(
 
     println!("Starting Mullama Daemon...");
     println!("  Native core: {}", mullama::LLAMA_BASELINE);
-    println!("  IPC Socket: {}", socket);
+    match socket {
+        Some(ref s) => println!("  IPC Socket: {}", s),
+        None => println!("  IPC Socket: disabled (--no-ipc)"),
+    }
+    if let Some(home) = mullama::paths::home_override() {
+        println!("  Data Dir:   {}", home.display());
+    }
     if http_port > 0 {
         println!("  HTTP API:   http://{}:{}", http_addr, http_port);
         if enforce_api_key {
@@ -87,8 +97,12 @@ pub(crate) async fn run_server(
             } else {
                 println!("  HTTP Auth:  enabled");
             }
-            if let Some(ref key) = resolved_api_key {
-                println!("  API Key:    {}", key);
+            // Only echo a key we made up: one passed in by the caller is
+            // already known to it and shouldn't end up in its logs.
+            if generated_api_key {
+                if let Some(ref key) = resolved_api_key {
+                    println!("  API Key:    {}", key);
+                }
             }
         } else {
             println!("  HTTP Auth:  disabled (localhost compatibility mode)");
@@ -234,7 +248,7 @@ pub(crate) async fn run_server(
     println!();
 
     let mut builder = DaemonBuilder::new()
-        .ipc_socket(&socket)
+        .ipc_socket(socket.as_deref().unwrap_or(mullama::daemon::DEFAULT_SOCKET))
         .default_gpu_layers(gpu_layers)
         .default_context_size(context_size)
         .default_context_pool_size(context_pool_size)
@@ -261,6 +275,7 @@ pub(crate) async fn run_server(
 
     let (mut daemon, mut initial_models) = builder.build();
 
+    daemon.config.http.serve_ui = !no_ui;
     daemon.config.model_defaults.flash_attn = flash_attn;
     daemon.config.model_defaults.use_mmap = if no_mmap { Some(false) } else { None };
     daemon.config.model_defaults.use_mlock = mlock;
@@ -358,6 +373,7 @@ pub(crate) async fn run_server(
         }
     }
 
+    let mut load_failures = 0usize;
     for config in initial_models {
         print!("Loading model '{}'... ", config.alias);
         io::stdout().flush()?;
@@ -374,8 +390,18 @@ pub(crate) async fn run_server(
             Err(e) => {
                 println!("FAILED");
                 eprintln!("    Error: {}", e);
+                load_failures += 1;
             }
         }
+    }
+    if exit_on_load_error && (load_failures > 0 || resolved_models.len() < models.len()) {
+        mullama::backend_free();
+        return Err(format!(
+            "{} of {} model(s) failed to resolve or load (--exit-on-load-error)",
+            load_failures + (models.len() - resolved_models.len()),
+            models.len()
+        )
+        .into());
     }
 
     if resolved_models.is_empty() {
@@ -394,26 +420,32 @@ pub(crate) async fn run_server(
     println!("Daemon ready. Press Ctrl+C to stop.");
     println!();
 
-    let ipc_daemon = daemon.clone();
-    let ipc_socket = socket.clone();
-    let _ipc_handle = tokio::spawn(async move {
-        if let Err(e) = run_ipc_server(ipc_daemon, &ipc_socket).await {
-            eprintln!("IPC server error: {}", e);
-        }
+    let _ipc_handle = socket.clone().map(|ipc_socket| {
+        let ipc_daemon = daemon.clone();
+        tokio::spawn(async move {
+            if let Err(e) = run_ipc_server(ipc_daemon, &ipc_socket).await {
+                eprintln!("IPC server error: {}", e);
+            }
+        })
     });
 
     let _http_handle = if http_port > 0 {
         let http_daemon = daemon.clone();
         let addr = format!("{}:{}", http_addr, http_port);
+        // Bind before reporting ready: a supervisor needs a non-zero exit when
+        // the port is taken, not a daemon that silently serves IPC only.
+        let listener = match tokio::net::TcpListener::bind(&addr).await {
+            Ok(listener) => listener,
+            Err(e) => {
+                daemon
+                    .shutdown
+                    .store(true, std::sync::atomic::Ordering::SeqCst);
+                mullama::backend_free();
+                return Err(format!("failed to bind HTTP listener at {}: {}", addr, e).into());
+            }
+        };
         Some(tokio::spawn(async move {
             let router = create_openai_router(http_daemon);
-            let listener = match tokio::net::TcpListener::bind(&addr).await {
-                Ok(listener) => listener,
-                Err(e) => {
-                    eprintln!("Failed to bind HTTP listener at {}: {}", addr, e);
-                    return;
-                }
-            };
             if let Err(e) = axum::serve(listener, router).await {
                 eprintln!("HTTP server error: {}", e);
             }
@@ -430,7 +462,7 @@ pub(crate) async fn run_server(
         hydrator_daemon.run_idle_hydrator().await;
     });
 
-    tokio::signal::ctrl_c().await?;
+    wait_for_shutdown_signal().await?;
     println!("\nShutting down...");
 
     daemon
@@ -496,4 +528,22 @@ pub(crate) async fn run_ipc_server(
     }
 
     Ok(())
+}
+
+/// Wait for Ctrl+C, or SIGTERM on Unix (what service managers and embedding
+/// applications send to stop the daemon).
+async fn wait_for_shutdown_signal() -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        let mut term = signal(SignalKind::terminate())?;
+        tokio::select! {
+            r = tokio::signal::ctrl_c() => r,
+            _ = term.recv() => Ok(()),
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        tokio::signal::ctrl_c().await
+    }
 }

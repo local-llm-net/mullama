@@ -69,12 +69,9 @@ pub(crate) struct KvStore {
 }
 
 impl KvStore {
-    /// Open (or create) the store under `~/.mullama/kv-cas/`.
+    /// Open (or create) the store under `~/.mullama/kv-cas/` (or `$MULLAMA_HOME/kv-cas/`).
     pub(crate) fn open_default() -> Result<Self, sled::Error> {
-        let path = dirs::home_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join(".mullama")
-            .join("kv-cas");
+        let path = crate::paths::data_dir().join("kv-cas");
         Self::open(&path)
     }
 

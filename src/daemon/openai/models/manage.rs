@@ -17,6 +17,7 @@ fn validate_local_path(path: &std::path::Path) -> Result<std::path::PathBuf, (St
 
     let home = dirs::home_dir().unwrap_or_else(|| std::path::PathBuf::from("/"));
     let allowed_dirs = [
+        crate::paths::data_dir(),
         home.join(".mullama"),
         dirs::cache_dir().unwrap_or_else(|| std::path::PathBuf::from("/tmp/mullama")),
         std::path::PathBuf::from("/tmp"),

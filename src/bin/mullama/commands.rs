@@ -29,8 +29,12 @@ pub(crate) async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             model,
             mmproj,
             socket,
+            no_ipc,
             http_port,
             http_addr,
+            data_dir,
+            no_ui,
+            exit_on_load_error,
             api_key,
             require_api_key,
             max_tokens_limit,
@@ -61,10 +65,23 @@ pub(crate) async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             if tls_cert.is_some() || tls_key.is_some() {
                 eprintln!("Note: TLS is not yet supported natively. Use a reverse proxy (nginx, caddy) for HTTPS.");
             }
+            if let Some(dir) = data_dir {
+                std::fs::create_dir_all(&dir)?;
+                let dir = dir.canonicalize().unwrap_or(dir);
+                // Set before anything resolves a path; nothing else runs yet.
+                std::env::set_var(mullama::paths::HOME_ENV, &dir);
+            }
+            let socket = if no_ipc {
+                None
+            } else {
+                Some(socket.unwrap_or_else(default_serve_socket))
+            };
             run_server(
                 model,
                 mmproj,
                 socket,
+                no_ui,
+                exit_on_load_error,
                 http_port,
                 http_addr,
                 api_key,
@@ -230,4 +247,22 @@ pub(crate) async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
     }
 
     Ok(())
+}
+
+/// The IPC socket `mullama serve` listens on when `--socket` isn't given: the
+/// shared default, or one inside the data dir when MULLAMA_HOME is set (so a
+/// private instance doesn't collide with a user's own daemon).
+fn default_serve_socket() -> String {
+    match mullama::paths::home_override() {
+        #[cfg(unix)]
+        Some(home) => format!("ipc://{}", home.join("mullama.sock").display()),
+        #[cfg(windows)]
+        Some(home) => {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            home.hash(&mut h);
+            format!("ipc://mullama-{:016x}", h.finish())
+        }
+        _ => mullama::daemon::DEFAULT_SOCKET.to_string(),
+    }
 }

@@ -130,10 +130,7 @@ impl DaemonStore {
 
     /// Get the default database path
     pub fn default_path() -> PathBuf {
-        dirs::home_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join(".mullama")
-            .join("db")
+        crate::paths::data_dir().join("db")
     }
 
     // ==================== Model Stats ====================

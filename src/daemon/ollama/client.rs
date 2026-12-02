@@ -60,6 +60,9 @@ impl OllamaClient {
         if let Ok(dir) = std::env::var("MULLAMA_CACHE_DIR") {
             return Ok(PathBuf::from(dir).join(OLLAMA_CACHE_DIR));
         }
+        if let Some(home) = crate::paths::home_override() {
+            return Ok(home.join(OLLAMA_CACHE_DIR));
+        }
 
         // Platform-specific cache directory
         #[cfg(target_os = "linux")]

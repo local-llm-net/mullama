@@ -75,11 +75,15 @@ pub fn create_openai_router(daemon: AppState) -> Router {
 
     let ollama_router = crate::daemon::ollama_api::create_ollama_router(daemon.clone());
 
-    Router::new()
-        .route("/health", get(super::system::health))
-        .route("/ui", get(super::ui::ui_redirect))
-        .route("/ui/", get(super::ui::serve_ui_handler))
-        .route("/ui/*path", get(super::ui::serve_ui_handler))
+    let mut public = Router::new().route("/health", get(super::system::health));
+    if daemon.config.http.serve_ui {
+        public = public
+            .route("/ui", get(super::ui::ui_redirect))
+            .route("/ui/", get(super::ui::serve_ui_handler))
+            .route("/ui/*path", get(super::ui::serve_ui_handler));
+    }
+
+    public
         .with_state(daemon)
         .merge(protected)
         .merge(ollama_router)

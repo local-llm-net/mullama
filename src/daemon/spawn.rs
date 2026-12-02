@@ -85,6 +85,9 @@ impl Default for SpawnConfig {
 
 impl SpawnConfig {
     fn config_dir() -> PathBuf {
+        if let Some(home) = crate::paths::home_override() {
+            return home;
+        }
         dirs::cache_dir()
             .unwrap_or_else(|| PathBuf::from("."))
             .join("mullama")
@@ -386,6 +389,9 @@ pub struct DaemonInfo {
 
 /// Get the default log file path
 pub fn default_log_path() -> PathBuf {
+    if let Some(home) = crate::paths::home_override() {
+        return home.join("mullamad.log");
+    }
     if cfg!(target_os = "macos") {
         PathBuf::from("/tmp/mullamad.log")
     } else if cfg!(windows) {
@@ -401,6 +407,9 @@ pub fn default_log_path() -> PathBuf {
 
 /// Get the default PID file path
 pub fn default_pid_path() -> PathBuf {
+    if let Some(home) = crate::paths::home_override() {
+        return home.join("mullamad.pid");
+    }
     if cfg!(target_os = "macos") {
         PathBuf::from("/tmp/mullamad.pid")
     } else if cfg!(windows) {
