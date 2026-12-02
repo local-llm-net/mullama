@@ -964,6 +964,12 @@ fn generate_bindings(llama_cpp_path: &Path, _build_path: &Path) {
 fn add_linux_system_include_paths(builder: bindgen::Builder) -> bindgen::Builder {
     let mut builder = builder;
 
+    // These are the host gcc's include dirs: wrong when cross-compiling
+    // (bindgen then gets the target sysroot via BINDGEN_EXTRA_CLANG_ARGS).
+    if env::var("HOST").ok() != env::var("TARGET").ok() {
+        return builder;
+    }
+
     if let Ok(output) = Command::new("gcc")
         .args(["-E", "-Wp,-v", "-xc", "/dev/null"])
         .output()
