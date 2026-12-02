@@ -1,9 +1,12 @@
+# Build output and local junk only: the cargo workspace needs every member
+# (bindings/*), vendor/ (path dependencies) and the declared examples/benches
+# to load its manifest, so those stay in the build context.
 target/
 .git/
-.gitignore
 node_modules/
 ui/node_modules/
 ui/dist/
+bindings/node/node_modules/
 *.o
 *.a
 *.so
@@ -11,15 +14,4 @@ ui/dist/
 *.node
 .env
 .DS_Store
-*.md
-!README.md
-examples/
-tests/
-benchmarks/
-scripts/
-bindings/python/
-bindings/node/node_modules/
-bindings/go/
-bindings/php/
-vendor/
 *.log

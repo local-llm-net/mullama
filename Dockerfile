@@ -1,6 +1,7 @@
 # Multi-stage build for Mullama
 # Stage 1: Build
-FROM rust:1.75-bookworm AS builder
+# Current stable Rust: the lockfile needs a newer toolchain than the MSRV.
+FROM rust:1-bookworm AS builder
 
 # Install system dependencies
 RUN apt-get update && apt-get install -y \
@@ -19,6 +20,8 @@ COPY . .
 RUN git submodule update --init --recursive || true
 
 # Build release binary with daemon feature
+# Portable CPU baseline (no -march=native of the build machine).
+ENV LLAMA_PORTABLE=1
 RUN cargo build --release --features daemon
 
 # Stage 2: Runtime
@@ -28,7 +31,7 @@ FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y \
     libasound2 libpulse0 libflac12 libvorbis0a libopus0 \
     libpng16-16 libjpeg62-turbo libtiff6 libwebp7 \
-    ffmpeg ca-certificates \
+    ffmpeg ca-certificates curl libssl3 \
     && rm -rf /var/lib/apt/lists/*
 
 # Create non-root user

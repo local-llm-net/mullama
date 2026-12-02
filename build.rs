@@ -420,6 +420,12 @@ fn build_llama_cpp(llama_cpp_path: &PathBuf) -> PathBuf {
             _ => "x64",
         };
         cmake_config.define("CMAKE_GENERATOR_PLATFORM", platform);
+        // ggml-cpu refuses MSVC proper on ARM64 unless GGML_NATIVE=ON (a
+        // build tied to the build machine's CPU): build llama.cpp with the
+        // Visual Studio ClangCL toolset there, which takes portable flags.
+        if platform == "ARM64" && env::var_os("CMAKE_GENERATOR_TOOLSET").is_none() {
+            cmake_config.generator_toolset("ClangCL");
+        }
         // Match the C runtime Rust links: `-C target-feature=+crt-static`
         // gives a self-contained .exe that runs without the VC++ redistributable.
         cmake_config.define(
@@ -803,8 +809,20 @@ fn configure_cuda_linking() {
     };
 
     println!("cargo:rustc-link-search=native={}", cuda_lib_path);
+    // ggml-cuda's VMM pool calls the driver API (cuMemCreate, cuMemMap, ...)
+    // and its FP8 matmul uses cuBLASLt. The toolkit ships a link-time stub of
+    // the driver library under lib64/stubs on Linux (the real libcuda.so.1
+    // comes with the NVIDIA driver); on Windows cuda.lib is in lib\x64.
+    if !cfg!(target_os = "windows") {
+        let stubs = format!("{}/stubs", cuda_lib_path);
+        if Path::new(&stubs).exists() {
+            println!("cargo:rustc-link-search=native={}", stubs);
+        }
+    }
     println!("cargo:rustc-link-lib=cudart");
     println!("cargo:rustc-link-lib=cublas");
+    println!("cargo:rustc-link-lib=cublasLt");
+    println!("cargo:rustc-link-lib=cuda");
     println!("cargo:rustc-link-lib=curand");
 
     // Check CUDA version

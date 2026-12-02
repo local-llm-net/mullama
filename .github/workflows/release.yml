@@ -237,6 +237,27 @@ jobs:
         shell: bash
         run: echo "RUSTFLAGS=-C target-feature=+crt-static" >> "$GITHUB_ENV"
 
+      - name: ClangCL toolset (Windows arm64)
+        if: runner.os == 'Windows' && runner.arch == 'ARM64'
+        shell: pwsh
+        # build.rs builds llama.cpp with `-T ClangCL` on ARM64: ggml-cpu
+        # rejects MSVC proper there unless GGML_NATIVE=ON.
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $components = @("Microsoft.VisualStudio.Component.VC.Llvm.Clang", "Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset")
+          $vs = & $vswhere -latest -products * -property installationPath
+          $have = & $vswhere -latest -products * -requires $components -property installationPath
+          Write-Host "Visual Studio: $vs"
+          if (-not $have) {
+            Write-Host "Installing the ClangCL toolset"
+            $adds = $components | ForEach-Object { "--add"; $_ }
+            $p = Start-Process -Wait -PassThru -FilePath "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\setup.exe" -ArgumentList (@("modify", "--installPath", "`"$vs`"", "--quiet", "--norestart", "--nocache") + $adds)
+            if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw "VS installer exit code $($p.ExitCode)" }
+          } else {
+            Write-Host "ClangCL toolset already installed"
+          }
+          Get-ChildItem -Recurse -Directory -Filter ClangCL "$vs\MSBuild\Microsoft\VC" | Select-Object -ExpandProperty FullName
+
       - name: Short target dir and long paths (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -359,6 +380,7 @@ jobs:
     name: FFI - ${{ matrix.target_triple }}${{ matrix.suffix }}
     needs: [prepare]
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.experimental == true }}
     env:
       LLAMA_PORTABLE: '1'
     strategy:
@@ -370,10 +392,12 @@ jobs:
             artifact: libmullama_ffi.so
             suffix: ""
           - target_triple: x86_64-unknown-linux-gnu
-            os: ubuntu-latest
+            # 22.04: the CUDA toolkit action has no apt repo for newer images
+            os: ubuntu-22.04
             artifact: libmullama_ffi.so
             suffix: "-cuda"
             cuda: true
+            experimental: true
           - target_triple: aarch64-unknown-linux-gnu
             os: ubuntu-24.04-arm
             artifact: libmullama_ffi.so
@@ -415,7 +439,9 @@ jobs:
 
       - name: Set CUDA env
         if: matrix.cuda == true
-        run: echo "LLAMA_CUDA=1" >> "$GITHUB_ENV"
+        run: |
+          echo "LLAMA_CUDA=1" >> "$GITHUB_ENV"
+          echo "LLAMA_CUDA_ARCHS=61;70;75;80;86;89;90" >> "$GITHUB_ENV"
 
       - name: Set Metal env
         if: matrix.metal == true
@@ -641,6 +667,10 @@ jobs:
     name: Docker images
     needs: [prepare]
     runs-on: ubuntu-latest
+    # linux/arm64 is built under QEMU emulation (slow); the images are not
+    # part of the GitHub Release, so a failure here doesn't block it.
+    continue-on-error: true
+    timeout-minutes: 330
     permissions:
       contents: read
       packages: write

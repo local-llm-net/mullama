@@ -24,15 +24,19 @@ RUN git submodule update --init --recursive || true
 
 # Build with CUDA acceleration
 ENV LLAMA_CUDA=1
+# Pascal..Hopper, as in the release CLI builds
+ENV LLAMA_CUDA_ARCHS="61;70;75;80;86;89;90"
+# Portable CPU baseline (no -march=native of the build machine).
+ENV LLAMA_PORTABLE=1
 RUN cargo build --release --features daemon
 
 # Stage 2: Runtime with CUDA
 FROM nvidia/cuda:12.4.0-runtime-ubuntu22.04
 
 RUN apt-get update && apt-get install -y \
-    libasound2 libpulse0 libflac12 libvorbis0a libopus0 \
+    libasound2 libpulse0 libflac8 libvorbis0a libopus0 \
     libpng16-16 libjpeg-turbo8 libtiff5 libwebp7 \
-    ffmpeg ca-certificates \
+    ffmpeg ca-certificates curl libssl3 \
     && rm -rf /var/lib/apt/lists/*
 
 RUN useradd -m -s /bin/bash mullama
