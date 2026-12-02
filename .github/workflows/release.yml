@@ -87,26 +87,53 @@ jobs:
     name: CLI - ${{ matrix.target_triple }}${{ matrix.suffix }}
     needs: [prepare]
     runs-on: ${{ matrix.os }}
+    # Experimental legs (GPU toolkits that are slow or flaky to install on
+    # hosted runners) may fail without blocking the release: a failed leg
+    # just means that archive is missing from the GitHub Release.
+    continue-on-error: ${{ matrix.experimental == true }}
+    env:
+      # Release binaries must run on any CPU of the target arch: no
+      # -march=native, and one self-contained executable (no libggml-*.so
+      # runtime CPU variants next to it).
+      LLAMA_PORTABLE: '1'
+      MULLAMA_STATIC: '1'
     strategy:
       fail-fast: false
       matrix:
         include:
+          # ---- Linux x64 (Ubuntu 22.04 runner: glibc 2.35 baseline) ----
           - target_triple: x86_64-unknown-linux-gnu
-            os: ubuntu-latest
+            os: ubuntu-22.04
             features: daemon,embedded-ui
             suffix: ""
             archive: tar.gz
           - target_triple: x86_64-unknown-linux-gnu
-            os: ubuntu-latest
+            os: ubuntu-22.04
+            features: daemon,embedded-ui,vulkan
+            suffix: "-vulkan"
+            archive: tar.gz
+            vulkan: true
+          - target_triple: x86_64-unknown-linux-gnu
+            os: ubuntu-22.04
             features: daemon,embedded-ui,cuda
             suffix: "-cuda"
             archive: tar.gz
             cuda: true
+            experimental: true
+          # ---- Linux arm64 ----
           - target_triple: aarch64-unknown-linux-gnu
-            os: ubuntu-24.04-arm
+            os: ubuntu-22.04-arm
             features: daemon,embedded-ui
             suffix: ""
             archive: tar.gz
+          - target_triple: aarch64-unknown-linux-gnu
+            # 24.04: the distro glslc/Vulkan headers are new enough for ggml-vulkan
+            os: ubuntu-24.04-arm
+            features: daemon,embedded-ui,vulkan
+            suffix: "-vulkan"
+            archive: tar.gz
+            vulkan: true
+          # ---- macOS ----
           - target_triple: x86_64-apple-darwin
             os: macos-15-intel
             features: daemon,embedded-ui
@@ -118,11 +145,38 @@ jobs:
             suffix: ""
             archive: tar.gz
             metal: true
+          # ---- Windows x64 (static CRT: no VC++ redistributable needed) ----
           - target_triple: x86_64-pc-windows-msvc
-            os: windows-latest
+            os: windows-2022
             features: daemon,embedded-ui
             suffix: ""
             archive: zip
+          - target_triple: x86_64-pc-windows-msvc
+            os: windows-2022
+            features: daemon,embedded-ui,vulkan
+            suffix: "-vulkan"
+            archive: zip
+            vulkan: true
+          - target_triple: x86_64-pc-windows-msvc
+            os: windows-2022
+            features: daemon,embedded-ui,cuda
+            suffix: "-cuda"
+            archive: zip
+            cuda: true
+            experimental: true
+          # ---- Windows arm64 (native runner) ----
+          - target_triple: aarch64-pc-windows-msvc
+            os: windows-11-arm
+            features: daemon,embedded-ui
+            suffix: ""
+            archive: zip
+          - target_triple: aarch64-pc-windows-msvc
+            os: windows-11-arm
+            features: daemon,embedded-ui,vulkan
+            suffix: "-vulkan"
+            archive: zip
+            vulkan: true
+            experimental: true
     steps:
       - uses: actions/checkout@v4
         with:
@@ -132,11 +186,34 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            libasound2-dev libpulse-dev libflac-dev libvorbis-dev libopus-dev \
-            libpng-dev libjpeg-dev libtiff-dev libwebp-dev \
-            ffmpeg libavcodec-dev libavformat-dev libavutil-dev \
-            libclang-dev
+          # Only build tools: audio/image dev libraries would make the binary
+          # depend on them at runtime.
+          sudo apt-get install -y cmake pkg-config libclang-dev
+
+      - name: Install Vulkan SDK (Linux x64)
+        if: runner.os == 'Linux' && matrix.vulkan == true && runner.arch == 'X64'
+        run: |
+          wget -qO - https://packages.lunarg.com/lunarg-signing-key-pub.asc | sudo apt-key add -
+          sudo wget -qO /etc/apt/sources.list.d/lunarg-vulkan-jammy.list https://packages.lunarg.com/vulkan/lunarg-vulkan-jammy.list
+          sudo apt-get update
+          sudo apt-get install -y vulkan-sdk
+
+      - name: Install Vulkan headers and glslc (Linux arm64)
+        if: runner.os == 'Linux' && matrix.vulkan == true && runner.arch == 'ARM64'
+        run: sudo apt-get install -y glslc libvulkan-dev spirv-headers
+
+      - name: Install Vulkan SDK (Windows)
+        if: runner.os == 'Windows' && matrix.vulkan == true
+        shell: pwsh
+        env:
+          VULKAN_VERSION: 1.4.357.0
+        run: |
+          curl.exe -o "$env:RUNNER_TEMP/VulkanSDK-Installer.exe" -L "https://sdk.lunarg.com/sdk/download/$env:VULKAN_VERSION/windows/vulkansdk-windows-X64-$env:VULKAN_VERSION.exe"
+          $extra = @()
+          if ("${{ matrix.target_triple }}" -like "aarch64-*") { $extra = @("com.lunarg.vulkan.arm64") }
+          & "$env:RUNNER_TEMP\VulkanSDK-Installer.exe" --accept-licenses --default-answer --confirm-command install @extra
+          Add-Content $env:GITHUB_ENV "VULKAN_SDK=C:\VulkanSDK\$env:VULKAN_VERSION"
+          Add-Content $env:GITHUB_PATH "C:\VulkanSDK\$env:VULKAN_VERSION\bin"
 
       - name: Install CUDA toolkit
         if: matrix.cuda == true
@@ -145,13 +222,20 @@ jobs:
           cuda: '12.4.0'
           method: 'network'
 
-      - name: Set CUDA env
+      - name: Set CUDA architectures
         if: matrix.cuda == true
-        run: echo "LLAMA_CUDA=1" >> "$GITHUB_ENV"
+        shell: bash
+        # Pascal..Hopper; fewer archs keep the build inside the job time limit.
+        run: echo "LLAMA_CUDA_ARCHS=61;70;75;80;86;89;90" >> "$GITHUB_ENV"
 
       - name: Set Metal env
         if: matrix.metal == true
         run: echo "LLAMA_METAL=1" >> "$GITHUB_ENV"
+
+      - name: Static C runtime (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: echo "RUSTFLAGS=-C target-feature=+crt-static" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -174,7 +258,16 @@ jobs:
           npm run build
 
       - name: Build release binary
-        run: cargo build --release --features "${{ matrix.features }}" --target ${{ matrix.target_triple }}
+        run: cargo build --release --features "${{ matrix.features }}" --target ${{ matrix.target_triple }} --bin mullama
+
+      - name: Smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN="target/${{ matrix.target_triple }}/release/${BINARY_NAME}"
+          [ -f "$BIN.exe" ] && BIN="$BIN.exe"
+          "$BIN" --version
+          "$BIN" serve --help | grep -q -- '--data-dir'
 
       - name: Package archive (Unix)
         if: matrix.archive == 'tar.gz'
@@ -184,6 +277,9 @@ jobs:
           STAGE="mullama-${{ needs.prepare.outputs.version }}-${{ matrix.target_triple }}${{ matrix.suffix }}"
           mkdir -p "dist/$STAGE"
           cp "target/${{ matrix.target_triple }}/release/${BINARY_NAME}" "dist/$STAGE/"
+          # Shared-library builds (MULLAMA_STATIC unset) put libllama/libggml
+          # next to the binary ($ORIGIN rpath); ship them with it.
+          find "target/${{ matrix.target_triple }}/release" -maxdepth 1 -name 'lib*.so*' -exec cp {} "dist/$STAGE/" \;
           cp README.md LICENSE CHANGELOG.md "dist/$STAGE/" 2>/dev/null || true
           chmod +x "dist/$STAGE/${BINARY_NAME}"
           (cd dist && tar -czvf "$STAGE.tar.gz" "$STAGE")
@@ -196,6 +292,13 @@ jobs:
           $stage = "mullama-${{ needs.prepare.outputs.version }}-${{ matrix.target_triple }}${{ matrix.suffix }}"
           New-Item -ItemType Directory -Force -Path "dist/$stage" | Out-Null
           Copy-Item "target/${{ matrix.target_triple }}/release/$env:BINARY_NAME.exe" "dist/$stage/"
+          if ("${{ matrix.cuda }}" -eq "true") {
+            # The CUDA runtime/cuBLAS DLLs the binary imports, so it runs
+            # with only the NVIDIA driver installed.
+            foreach ($pattern in @("cudart64_*.dll", "cublas64_*.dll", "cublasLt64_*.dll")) {
+              Get-ChildItem -Path "$env:CUDA_PATH\bin" -Filter $pattern | Copy-Item -Destination "dist/$stage/"
+            }
+          }
           Copy-Item README.md, LICENSE, CHANGELOG.md "dist/$stage/" -ErrorAction SilentlyContinue
           Compress-Archive -Path "dist/$stage" -DestinationPath "dist/$stage.zip" -Force
           $hash = (Get-FileHash -Algorithm SHA256 "dist/$stage.zip").Hash.ToLower()
@@ -209,6 +312,7 @@ jobs:
             dist/*.tar.gz
             dist/*.zip
             dist/*.sha256
+          if-no-files-found: error
 
       - name: Stage raw CLI binary (Unix)
         if: matrix.archive == 'tar.gz' && matrix.suffix == ''
@@ -234,12 +338,14 @@ jobs:
           path: raw/*
 
   # ============================================================
-  # FFI shared libraries (same 6-target matrix)
+  # FFI shared libraries
   # ============================================================
   build-ffi:
     name: FFI - ${{ matrix.target_triple }}${{ matrix.suffix }}
     needs: [prepare]
     runs-on: ${{ matrix.os }}
+    env:
+      LLAMA_PORTABLE: '1'
     strategy:
       fail-fast: false
       matrix:
@@ -730,7 +836,14 @@ jobs:
   github-release:
     name: GitHub Release
     needs: [prepare, build-cli, build-ffi]
-    if: needs.prepare.outputs.should_publish == 'true'
+    # v0.4.0 shipped with no assets because `prepare` failed (version
+    # mismatch in pyproject.toml / package.json) and every job behind it was
+    # skipped. Run whenever `prepare` passed, even if some build leg failed,
+    # and attach whatever archives were built (the step below fails if none).
+    if: >-
+      !cancelled() &&
+      needs.prepare.result == 'success' &&
+      needs.prepare.outputs.should_publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -757,6 +870,10 @@ jobs:
           mkdir -p release
           find staging \( -name "*.tar.gz" -o -name "*.zip" -o -name "*.sha256" \) -exec cp {} release/ \;
           ls -la release/
+          if ! ls release/*.tar.gz release/*.zip >/dev/null 2>&1; then
+            echo "::error::no release archives were built"
+            exit 1
+          fi
 
       - name: Build aggregate SHA256SUMS.txt
         working-directory: release
@@ -778,6 +895,7 @@ jobs:
           prerelease: ${{ needs.prepare.outputs.is_prerelease == 'true' }}
           generate_release_notes: true
           files: release/*
+          fail_on_unmatched_files: true
           body: |
             ## Mullama v${{ needs.prepare.outputs.version }}
 
