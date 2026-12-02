@@ -24,10 +24,98 @@ impl Daemon {
         };
 
         let sampler_params = self.build_chat_sampler(&loaded, &params);
+        let tool_request = super::tool_chat::ToolRequest::from_params(&params);
         let messages = self
             .apply_default_system_prompt(params.messages, loaded.config.system_prompt.as_deref());
-        let prompt = self.build_chat_prompt(&loaded.model, &messages);
         let model_alias = loaded.alias.clone();
+
+        if let Some(tool_request) = tool_request {
+            // Tool requests are generated in full, parsed into tool calls,
+            // then sent as stream chunks (content first, then the calls).
+            let mut render = super::tool_chat::render(&loaded.model, &messages, &tool_request)
+                .map_err(|e| Response::error(ErrorCode::InvalidRequest, e.to_string()))?;
+            let all_stops = merge_stop_sequences(
+                resolve_chat_stop_sequences(&loaded, params.stop),
+                render.additional_stops.clone(),
+            );
+            let grammar = render.strict_grammar();
+            let _guard = RequestGuard::new(loaded.clone());
+            let result = if loaded.batcher.read().await.is_some() {
+                self.generate_text_batched(
+                    &loaded,
+                    &render.prompt,
+                    params.max_tokens,
+                    sampler_params,
+                    &all_stops,
+                    grammar,
+                    true,
+                    None,
+                    None,
+                )
+                .await
+            } else {
+                self.generate_text(
+                    &loaded,
+                    &render.prompt,
+                    params.max_tokens,
+                    sampler_params,
+                    &all_stops,
+                    grammar,
+                    true,
+                    None,
+                )
+                .await
+            };
+            let (text, prompt_tokens, _completion_tokens, ..) =
+                result.map_err(|e| Response::error(ErrorCode::GenerationFailed, e.to_string()))?;
+            let reply = super::tool_chat::parse(&mut render, &text);
+            let request_id = crate::daemon::protocol::generate_completion_id();
+            let request_id_arc: std::sync::Arc<str> = std::sync::Arc::from(request_id.as_str());
+            let (tx, rx) = mpsc::channel(4);
+            let mut index = 0;
+            if !reply.content.is_empty() {
+                let _ = tx
+                    .send(StreamChunk {
+                        request_id: request_id_arc.clone(),
+                        index,
+                        delta: reply.content,
+                        token_id: 0,
+                        thinking: None,
+                        tool_calls: None,
+                    })
+                    .await;
+                index += 1;
+            }
+            if !reply.tool_calls.is_empty() {
+                let deltas = reply
+                    .tool_calls
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, c)| crate::daemon::protocol::ToolCallDelta {
+                        index: i as u32,
+                        id: Some(c.id),
+                        call_type: Some(c.call_type),
+                        function: Some(crate::daemon::protocol::FunctionCallDelta {
+                            name: Some(c.function.name),
+                            arguments: Some(c.function.arguments),
+                        }),
+                    })
+                    .collect();
+                let _ = tx
+                    .send(StreamChunk {
+                        request_id: request_id_arc,
+                        index,
+                        delta: String::new(),
+                        token_id: 0,
+                        thinking: None,
+                        tool_calls: Some(deltas),
+                    })
+                    .await;
+            }
+            return Ok((rx, prompt_tokens, request_id, model_alias));
+        }
+
+        let prompt = self.build_chat_prompt(&loaded.model, &messages);
         let grammar = crate::daemon::server::generation::resolve_chat_grammar(
             params.response_format.as_ref(),
             params.tools.as_deref(),
@@ -64,6 +152,7 @@ impl Daemon {
                 sampler_params,
                 all_stops,
                 grammar,
+                false,
                 session_id,
                 kv_reuse,
             )
@@ -76,6 +165,7 @@ impl Daemon {
                 sampler_params,
                 all_stops,
                 grammar,
+                false,
             )
             .await
         };
@@ -105,6 +195,7 @@ impl Daemon {
         self.active_requests.fetch_add(1, Ordering::Relaxed);
 
         let sampler_params = self.build_chat_sampler(&loaded, &params);
+        let tool_request = super::tool_chat::ToolRequest::from_params(&params);
         let messages = self
             .apply_default_system_prompt(params.messages, loaded.config.system_prompt.as_deref());
         // Sliding-window pruning: when a session is active and a turn bound is
@@ -119,8 +210,27 @@ impl Daemon {
             }
             _ => messages,
         };
-        let prompt = self.build_chat_prompt(&loaded.model, &messages);
-        let all_stops = resolve_chat_stop_sequences(&loaded, params.stop);
+        // Requests with tools use the model's own template (which describes
+        // the tools) and are parsed back into `tool_calls` afterwards.
+        let mut tool_render = match tool_request {
+            Some(req) => match super::tool_chat::render(&loaded.model, &messages, &req) {
+                Ok(r) => Some(r),
+                Err(e) => {
+                    self.active_requests.fetch_sub(1, Ordering::Relaxed);
+                    return Response::error(ErrorCode::InvalidRequest, e.to_string());
+                }
+            },
+            None => None,
+        };
+        let prompt = match &tool_render {
+            Some(r) => r.prompt.clone(),
+            None => self.build_chat_prompt(&loaded.model, &messages),
+        };
+        let mut all_stops = resolve_chat_stop_sequences(&loaded, params.stop);
+        if let Some(r) = &tool_render {
+            all_stops = merge_stop_sequences(all_stops, r.additional_stops.clone());
+        }
+        let render_special = tool_render.is_some();
 
         // Agent file-access prefetch: record source paths mentioned in this
         // turn's content so the idle hydrator can predict the agent's next
@@ -146,11 +256,14 @@ impl Daemon {
             }
         });
 
-        let grammar = crate::daemon::server::generation::resolve_chat_grammar(
-            params.response_format.as_ref(),
-            params.tools.as_deref(),
-            params.tool_choice.as_ref(),
-        );
+        let grammar = match &tool_render {
+            Some(r) => r.strict_grammar(),
+            None => crate::daemon::server::generation::resolve_chat_grammar(
+                params.response_format.as_ref(),
+                params.tools.as_deref(),
+                params.tool_choice.as_ref(),
+            ),
+        };
         // Phase-C route: always use the batched scheduler when available.
         // Both session affinity (cached prefix) AND durable session
         // restore (load_state_seq from saved blob) are now handled
@@ -165,6 +278,7 @@ impl Daemon {
                 sampler_params,
                 &all_stops,
                 grammar,
+                render_special,
                 session_id.clone(),
                 kv_reuse,
             )
@@ -177,6 +291,7 @@ impl Daemon {
                 sampler_params,
                 &all_stops,
                 grammar,
+                render_special,
                 kv_reuse,
             )
             .await
@@ -204,6 +319,16 @@ impl Daemon {
                     prompt_tokens as u64,
                     0,
                 );
+                if let Some(render) = tool_render.as_mut() {
+                    let reply = super::tool_chat::parse(render, &text);
+                    return super::tool_chat::response(
+                        &loaded.alias,
+                        reply,
+                        prompt_tokens,
+                        completion_tokens,
+                        Some(timings),
+                    );
+                }
                 super::build_chat_completion_response(
                     &loaded.alias,
                     text,
@@ -245,6 +370,7 @@ impl Daemon {
                 sampler_params,
                 &all_stops,
                 None,
+                false,
                 None,
             )
             .await;
@@ -295,6 +421,7 @@ impl Daemon {
                 sampler_params,
                 all_stops,
                 None,
+                false,
             )
             .await
         {

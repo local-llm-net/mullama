@@ -319,6 +319,7 @@ async fn ollama_generate(
         sampler_params,
         &stop_sequences,
         None,
+        false,
         None,
     ).await {
         Ok((text, prompt_tokens, completion_tokens, _timings, _new_cached, _seq_state)) => {
@@ -468,6 +469,7 @@ async fn ollama_chat(
         sampler_params,
         &stop_sequences,
         None,
+        false,
         None,
     ).await {
         Ok((text, prompt_tokens, completion_tokens, _timings, _new_cached, _seq_state)) => {

@@ -40,6 +40,7 @@ impl Daemon {
         sampler_params: SamplerParams,
         stop_sequences: &[String],
         grammar_gbnf: Option<String>,
+        render_special: bool,
         kv_reuse: Option<KvReuse>,
     ) -> Result<(String, u32, u32, Timings, Option<Vec<TokenId>>, Option<Vec<u8>>), MullamaError> {
         let add_bos = loaded.model.add_bos_token();
@@ -171,6 +172,7 @@ impl Daemon {
                 &stop_sequences,
                 max_stop_len,
                 &TokenSink::Buffer,
+                render_special,
             )?;
 
             // Extend the cached sequence with this turn's decoded tokens so the
@@ -225,6 +227,7 @@ impl Daemon {
         sampler_params: SamplerParams,
         stop_sequences: &[String],
         grammar_gbnf: Option<String>,
+        render_special: bool,
         session_id: Option<String>,
         kv_reuse: Option<super::KvReuse>,
     ) -> Result<
@@ -276,6 +279,7 @@ impl Daemon {
             sampler_params,
             stop_sequences: stop_owned,
             grammar_gbnf,
+            render_special,
             reply: crate::daemon::server::ReplyMode::Buffered { tx },
             session_id,
             restore,
@@ -309,6 +313,7 @@ impl Daemon {
         sampler_params: SamplerParams,
         stop_sequences: Vec<String>,
         grammar_gbnf: Option<String>,
+        render_special: bool,
         session_id: Option<String>,
         kv_reuse: Option<super::KvReuse>,
     ) -> Result<(mpsc::Receiver<StreamChunk>, u32, String), MullamaError> {
@@ -350,6 +355,7 @@ impl Daemon {
             sampler_params,
             stop_sequences: stop_owned,
             grammar_gbnf,
+            render_special,
             reply: crate::daemon::server::ReplyMode::Buffered {
                 tx: placeholder_tx,
             },
@@ -377,11 +383,15 @@ impl Daemon {
         sampler_params: SamplerParams,
         stop_sequences: Vec<String>,
         grammar_gbnf: Option<String>,
+        render_special: bool,
     ) -> Result<(mpsc::Receiver<StreamChunk>, u32, String), MullamaError> {
         let add_bos = loaded.model.add_bos_token();
         let model_for_tokenize = loaded.model.clone();
+        // parse_special=true like the buffered path: the chat template's
+        // control tokens (e.g. `<|im_start|>`) must become their token ids,
+        // not literal text, or the model sees a garbled prompt.
         let tokens =
-            tokio::task::block_in_place(|| model_for_tokenize.tokenize(&prompt, add_bos, false))?;
+            tokio::task::block_in_place(|| model_for_tokenize.tokenize(&prompt, add_bos, true))?;
         let prompt_tokens = tokens.len() as u32;
 
         let (setup, rx, request_id) = self.prepare_streaming(stop_sequences);
@@ -418,6 +428,7 @@ impl Daemon {
                         request_id: setup.request_id_arc.clone(),
                         cancel_flag: &setup.cancel_flag,
                     },
+                    render_special,
                 )
             });
 

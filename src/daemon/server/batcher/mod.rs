@@ -35,6 +35,9 @@ pub struct BatchTask {
     pub sampler_params: SamplerParams,
     pub stop_sequences: Vec<String>,
     pub grammar_gbnf: Option<String>,
+    /// Render special (control) tokens into the output text. Set for tool
+    /// requests so the tool-call markers reach the chat parser.
+    pub render_special: bool,
     pub reply: ReplyMode,
     /// Optional session affinity. When set, the scheduler tries to route
     /// this task to a slot whose `seq_id`'s KV already holds the previous

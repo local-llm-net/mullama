@@ -678,11 +678,14 @@ impl BatchScheduler {
             let context = &mut self.context;
             let slot = &mut self.slots[si];
             let Some(task) = slot.task.as_mut() else { continue };
+            // `sample` (llama_sampler_sample) already accepts the token into
+            // every sampler in the chain; a second accept would double-count
+            // penalties and abort a grammar sampler (see generation/common.rs).
             let token = task.sampler.sample(context, batch_pos as i32);
-            task.sampler.accept(token);
 
             let max_tokens = task.max_tokens;
             let max_stop_len = task.max_stop_len;
+            let render_special = task.render_special;
             // Avoid per-tick `Vec<String>::clone` (heap + string clone × N).
             // We need to borrow `task.stop_sequences` while also mutating
             // `slot.state` — they're sibling fields of `slot`, so Rust
@@ -711,7 +714,7 @@ impl BatchScheduler {
             if !finished {
                 let new_piece = self
                     .model
-                    .token_to_str(token, 0, false)
+                    .token_to_str(token, 0, render_special)
                     .unwrap_or_default();
                 if let SlotState::Generating {
                     next_token,

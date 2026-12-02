@@ -1,6 +1,7 @@
 mod embeddings;
 mod management;
 mod text;
+mod tool_chat;
 
 #[cfg(feature = "multimodal")]
 mod vision;

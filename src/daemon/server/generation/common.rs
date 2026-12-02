@@ -40,6 +40,7 @@ pub(super) fn generate_tokens(
     stop_sequences: &[String],
     max_stop_len: usize,
     sink: &TokenSink<'_>,
+    render_special: bool,
 ) -> Result<GenerationResult, MullamaError> {
     let mut generated = String::with_capacity(match sink {
         TokenSink::Buffer => (max_tokens as usize) * 6,
@@ -73,7 +74,7 @@ pub(super) fn generate_tokens(
             break;
         }
 
-        if let Ok(text) = model.token_to_str(next_token, 0, false) {
+        if let Ok(text) = model.token_to_str(next_token, 0, render_special) {
             let previous_len = generated.len();
             generated.push_str(&text);
 

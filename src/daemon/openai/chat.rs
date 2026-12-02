@@ -80,22 +80,36 @@ fn chat_stream_to_sse(
     let request_id_clone = request_id.clone();
     let model_clone = model_alias.clone();
 
+    let saw_tool_calls = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let saw_tool_calls_final = saw_tool_calls.clone();
+
     let event_stream = stream
         .map(move |chunk| {
+            let has_tools = chunk.tool_calls.is_some();
+            if has_tools {
+                saw_tool_calls.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
             let sse_chunk = ChatCompletionChunk {
                 id: request_id_clone.clone(),
                 object: "chat.completion.chunk".to_string(),
                 created,
                 model: model_clone.clone(),
+                // One choice per request: the choice index is always 0
+                // (`chunk.index` counts chunks).
                 choices: vec![ChatChoiceDelta {
-                    index: chunk.index,
+                    index: 0,
                     delta: DeltaContent {
                         role: if chunk.index == 0 {
                             Some("assistant".to_string())
                         } else {
                             None
                         },
-                        content: Some(chunk.delta),
+                        content: if has_tools && chunk.delta.is_empty() {
+                            None
+                        } else {
+                            Some(chunk.delta)
+                        },
+                        tool_calls: chunk.tool_calls,
                     },
                     finish_reason: None,
                 }],
@@ -103,6 +117,11 @@ fn chat_stream_to_sse(
             Event::default().data(serde_json::to_string(&sse_chunk).unwrap_or_default())
         })
         .chain(stream::once(async move {
+            let finish = if saw_tool_calls_final.load(std::sync::atomic::Ordering::Relaxed) {
+                "tool_calls"
+            } else {
+                "stop"
+            };
             let final_chunk = ChatCompletionChunk {
                 id: request_id,
                 object: "chat.completion.chunk".to_string(),
@@ -113,8 +132,9 @@ fn chat_stream_to_sse(
                     delta: DeltaContent {
                         role: None,
                         content: None,
+                        tool_calls: None,
                     },
-                    finish_reason: Some("stop".to_string()),
+                    finish_reason: Some(finish.to_string()),
                 }],
             };
             Event::default().data(serde_json::to_string(&final_chunk).unwrap_or_default())

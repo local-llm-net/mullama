@@ -416,6 +416,7 @@ async fn handle_messages(
             sampler_params,
             &all_stops,
             None, // Anthropic API doesn't support response_format yet
+            false,
             None,
         )
         .await;
@@ -489,6 +490,7 @@ async fn handle_messages_streaming(
             sampler_params,
             all_stops,
             None,
+            false,
         )
         .await
         .map_err(|e| ApiError::generation_failed(e.to_string()))?;

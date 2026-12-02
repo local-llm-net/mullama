@@ -53,6 +53,7 @@ impl Daemon {
                 &stop_sequences,
                 max_stop_len,
                 &TokenSink::Buffer,
+                false,
             )?;
 
             Ok::<_, MullamaError>((result, prompt_tokens))
@@ -114,6 +115,7 @@ impl Daemon {
                         request_id: setup.request_id_arc.clone(),
                         cancel_flag: &setup.cancel_flag,
                     },
+                    false,
                 )
             });
 
