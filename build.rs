@@ -453,6 +453,10 @@ fn build_llama_cpp(llama_cpp_path: &PathBuf) -> PathBuf {
     if env::var("LLAMA_CUDA").is_ok() {
         println!("cargo:rustc-cfg=feature=\"cuda\"");
         cmake_config.define("GGML_CUDA", "ON");
+        // NCCL (multi-GPU collectives) is picked up when the build machine
+        // has it (e.g. NVIDIA's devel images), but mullama doesn't link it:
+        // keep builds the same everywhere.
+        cmake_config.define("GGML_CUDA_NCCL", "OFF");
         let cuda_archs = env::var("LLAMA_CUDA_ARCHS")
             .unwrap_or_else(|_| "60;61;70;75;80;86;89;90;90a".to_string());
         cmake_config.define("CMAKE_CUDA_ARCHITECTURES", &cuda_archs);
