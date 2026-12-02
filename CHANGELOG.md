@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.5.0] - Unreleased
+## [0.5.0] - 2026-12-02
 
 ### Added
 - **Inkling 2 Mini** (Thinking Machines; 26B looped MoE, 3.4B active, Apache-2.0) via llama.cpp's mainline `inkling2_loop` architecture. Registry alias `inkling-2-mini` (`ggml-org/Inkling-2-Mini-GGUF`, IQ4_NL, ~17.6 GB).
