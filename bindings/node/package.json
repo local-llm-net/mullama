@@ -1,6 +1,6 @@
 {
   "name": "mullama",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Local LLM inference for Node.js — run Llama, Qwen, DeepSeek, Mistral, Phi, and Gemma GGUF models with native llama.cpp performance. Drop-in alternative to node-llama-cpp and ollama.",
   "main": "index.js",
   "types": "index.d.ts",

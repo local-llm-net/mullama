@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.1] - 2026-12-03
+
+Release builds only: 0.5.0's release workflow failed on several platforms, so
+not every archive was published. No library or server changes.
+
+### Fixed
+- Linux arm64 builds (`c_char` is unsigned there) and cross-compiles (bindgen no longer gets the host's gcc include directories).
+- Windows: builds with Visual Studio 2026 (cmake 0.1.58), short build paths for Vulkan, Windows arm64 built with the ClangCL toolset (MSVC proper rejects ggml-cpu's portable arm64 flags) and with `/EHsc` (cpp-httplib's exceptions).
+- CUDA: links cuBLASLt and the driver API; NCCL is off (it was picked up from NVIDIA's devel images but never linked).
+- The FFI shared library is built from position-independent objects, including CUDA's.
+- Python wheels: libclang in the manylinux container, `lib` (not `lib64`) install directory, macOS 11 baseline (llama.cpp uses `std::filesystem`), and Linux wheels tagged `manylinux_2_31` (llama.cpp's C++ needs GLIBCXX 3.4.25).
+- Docker images build again (workspace members and vendored files were excluded from the build context; the CUDA image lacked OpenSSL headers).
+- macOS x64 builds run on the macos-15-intel runners (macos-14 was retired).
+
 ## [0.5.0] - 2026-12-02
 
 ### Added

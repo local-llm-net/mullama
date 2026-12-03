@@ -576,11 +576,12 @@ jobs:
         with:
           working-directory: bindings/python
           target: ${{ matrix.target }}
+          args: --release --out dist
           # Linux: built in the manylinux_2_28 container, but llama.cpp's C++
           # needs GLIBCXX_3.4.25+, so the wheels are tagged manylinux_2_31
           # (glibc 2.31+: Ubuntu 20.04, Debian 11 and later).
-          args: --release --out dist ${{ matrix.manylinux && '--compatibility manylinux_2_31' || '' }}
-          manylinux: ${{ matrix.manylinux || 'auto' }}
+          manylinux: ${{ matrix.manylinux && '2_31' || 'auto' }}
+          container: ${{ matrix.manylinux && format('quay.io/pypa/manylinux_2_28_{0}', matrix.target) || '' }}
           # bindgen needs libclang inside the manylinux (AlmaLinux 8) container.
           before-script-linux: |
             if command -v dnf >/dev/null; then dnf install -y clang-devel; else yum install -y clang-devel; fi
