@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -85,6 +86,59 @@ jobs:
 
       - name: cargo test (full features)
         run: cargo test --features full
+
+  # The developer build on macOS and Windows (BUILDING.md), with the same
+  # toolchain settings as the release CLI legs in release.yml. Windows arm64
+  # and the GPU backends are covered by the release workflow only.
+  build-native:
+    name: Build and test (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS arm64, Metal
+            os: macos-15
+            metal: true
+          - name: Windows x64
+            os: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set Metal env
+        if: matrix.metal == true
+        run: echo "LLAMA_METAL=1" >> "$GITHUB_ENV"
+
+      - name: Static C runtime (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: echo "RUSTFLAGS=-C target-feature=+crt-static" >> "$GITHUB_ENV"
+
+      - name: Short target dir and long paths (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        # llama.cpp builds deep under target\debug\build\mullama-<hash>\out\build\...;
+        # past MAX_PATH MSBuild's FileTracker fails (FTK1011 / MSB8066).
+        run: |
+          New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force | Out-Null
+          git config --system core.longpaths true
+          Add-Content $env:GITHUB_ENV "CARGO_TARGET_DIR=C:\t"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # Caches the cargo registry everywhere and target/ on macOS (rust-cache
+      # only knows target dirs inside the workspace, not C:\t).
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.os }}
+
+      - name: cargo build --features daemon
+        run: cargo build --features daemon
+
+      - name: cargo test --lib --features daemon
+        run: cargo test --lib --features daemon
 
   smoke-bindings:
     name: Smoke build bindings
