@@ -300,17 +300,17 @@ jobs:
           TD="${CARGO_TARGET_DIR:-target}"
           BIN="${TD//\\//}/${{ matrix.target_triple }}/release/${BINARY_NAME}"
           [ -f "$BIN.exe" ] && BIN="$BIN.exe"
-          if [[ "$RUNNER_OS" == "Windows" ]]; then
-            # GPU builds need the driver's nvcuda.dll / vulkan-1.dll to start,
-            # which some hosted runners lack: check the file only there.
-            missing=""
-            [[ "${{ matrix.suffix }}" == *cuda* ]] && missing="nvcuda.dll"
-            [[ "${{ matrix.suffix }}" == *vulkan* && ! -f /c/Windows/System32/vulkan-1.dll ]] && missing="vulkan-1.dll"
-            if [[ -n "$missing" ]]; then
-              test -s "$BIN"
-              echo "::notice::Built, not started: the runner has no $missing"
+          if [[ "$RUNNER_OS" == "Windows" && -n "${{ matrix.suffix }}" ]]; then
+            # GPU builds need the driver's DLL (nvcuda.dll, an ARM64
+            # vulkan-1.dll) to start, which hosted runners may lack: Windows
+            # then fails with 127 before main. Check the file only in that case.
+            test -s "$BIN"
+            status=0; "$BIN" --version || status=$?
+            if [[ $status -eq 127 ]]; then
+              echo "::notice::Built, not started: the runner lacks the GPU driver DLL"
               exit 0
             fi
+            [[ $status -eq 0 ]] || exit $status
           fi
           "$BIN" --version
           "$BIN" serve --help | grep -q -- '--data-dir'

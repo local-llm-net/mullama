@@ -447,6 +447,9 @@ fn build_llama_cpp(llama_cpp_path: &PathBuf) -> PathBuf {
         // shared library, which needs position-independent objects (nvcc's
         // CUDA objects included).
         cmake_config.define("CMAKE_POSITION_INDEPENDENT_CODE", "ON");
+        // GNUInstallDirs picks lib64 on RHEL-family systems (the manylinux
+        // containers); the link paths below expect lib.
+        cmake_config.define("CMAKE_INSTALL_LIBDIR", "lib");
     }
 
     // GPU acceleration configurations (using new GGML_* naming)
