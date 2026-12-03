@@ -158,7 +158,7 @@ Anything else in GGUF format works via `hf:owner/repo` (e.g. `hf:bartowski/Llama
 
 ## GPU acceleration
 
-Set the environment variable for your hardware before building, or use the pre-built CUDA Docker image (`ghcr.io/cognisoc/mullama:<version>-cuda`):
+Set the environment variable for your hardware before building (details in [BUILDING.md](./BUILDING.md#gpu-backends)), or use the pre-built CUDA Docker image (`ghcr.io/cognisoc/mullama:<version>-cuda`):
 
 | Backend | Env var | Hardware |
 |---|---|---|
@@ -206,14 +206,18 @@ Full documentation: **[docs.cognisoc.com/mullama](https://docs.cognisoc.com/mull
 
 Topics: installation, library usage per language, daemon configuration, API reference (OpenAI, Anthropic, Ollama-compatible), Modelfile format, GPU configuration, multimodal pipeline, streaming audio, embeddings, RAG patterns, deployment recipes (Docker, Kubernetes, systemd, launchd).
 
-## Contributing
+## Building from source and contributing
 
 ```bash
 git clone --recurse-submodules https://github.com/local-llm-net/mullama.git
 cd mullama
-cargo test --all-features
+cargo build --features daemon
+cargo test --lib --features daemon
 ```
 
+You need Rust, CMake, a C++ compiler and libclang. [BUILDING.md](./BUILDING.md) lists them per OS,
+with setup scripts for macOS (`scripts/setup-dev-macos.sh`) and Windows
+(`scripts/setup-dev-windows.ps1`), the build environment variables and troubleshooting.
 See [CONTRIBUTING.md](./CONTRIBUTING.md) for guidelines.
 
 ## License

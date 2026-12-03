@@ -1,6 +1,11 @@
 # 🖥️ Platform-Specific Setup Guide
 
-Comprehensive setup instructions for building Mullama on Windows, Linux, and macOS with all dependencies and platform-specific optimizations.
+Platform notes for running and building Mullama on Windows, Linux and macOS.
+
+> **Building from source?** [BUILDING.md](../BUILDING.md) is the reference for the toolchain on every
+> OS: required tools and versions, the setup scripts (`scripts/setup-dev-macos.sh`,
+> `scripts/setup-dev-windows.ps1`), build environment variables, features and troubleshooting. This
+> page adds optional system libraries and runtime configuration.
 
 ## 📋 Table of Contents
 
@@ -15,12 +20,11 @@ Comprehensive setup instructions for building Mullama on Windows, Linux, and mac
 ## 🔧 System Requirements
 
 ### Minimum Requirements
-- **CPU**: x86_64 processor with SSE4.1 support
+- **CPU**: x86_64 or arm64 (Apple Silicon, Windows on Arm, Linux arm64)
 - **RAM**: 8 GB (16 GB recommended for full features)
-- **Storage**: 10 GB free space (models require additional space)
-- **Rust**: 1.70.0 or later
-- **CMake**: 3.12 or later
-- **Git**: 2.20 or later
+- **Storage**: 10 GB free space for a build (models require additional space)
+- **Build tools**: Rust, CMake, a C++ compiler, libclang and Git; versions per OS in
+  [BUILDING.md](../BUILDING.md#requirements)
 
 ### Recommended Requirements
 - **CPU**: Modern multi-core processor (8+ cores recommended)
@@ -33,154 +37,22 @@ Comprehensive setup instructions for building Mullama on Windows, Linux, and mac
 
 ## 🪟 Windows Setup
 
-### Prerequisites Installation
+### Building on Windows
 
-#### 1. Install Visual Studio Build Tools
+Run the setup script from the repository root in PowerShell (5.1 or 7). It installs, with `winget`,
+whatever is missing: Rust, Git, CMake, LLVM, Node.js and Visual Studio 2022 Build Tools with the
+C++ workload (plus the ClangCL toolset on Arm64), turns on long paths and builds the CLI:
 
-**Option A: Visual Studio Community (Recommended)**
 ```powershell
-# Download and install Visual Studio Community 2022
-# https://visualstudio.microsoft.com/vs/community/
-
-# Required components:
-# - MSVC v143 - VS 2022 C++ x64/x86 build tools
-# - Windows 11 SDK (latest version)
-# - CMake tools for Visual Studio
-# - Git for Windows
+powershell -ExecutionPolicy Bypass -File scripts\setup-dev-windows.ps1          # -Vulkan, -DryRun
 ```
 
-**Option B: Build Tools Only**
-```powershell
-# Download Visual Studio Build Tools 2022
-# https://visualstudio.microsoft.com/downloads/#build-tools-for-visual-studio-2022
-
-# Install with workload: C++ build tools
-```
-
-#### 2. Install Package Manager (Chocolatey)
-```powershell
-# Run PowerShell as Administrator
-Set-ExecutionPolicy Bypass -Scope Process -Force
-[System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072
-iex ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))
-```
-
-#### 3. Install Core Dependencies
-```powershell
-# Install CMake, Git, and Rust
-choco install cmake git rustup.install -y
-
-# Refresh environment variables
-refreshenv
-
-# Install Rust stable toolchain
-rustup default stable
-rustup update
-
-# Install additional tools
-choco install llvm ninja -y
-```
-
-#### 4. Install Audio Dependencies
-```powershell
-# Windows audio dependencies are included in Windows SDK
-# Additional audio processing libraries
-choco install vcredist-all -y
-
-# For advanced audio processing (optional)
-# Download and install ASIO SDK from Steinberg (for professional audio)
-```
-
-#### 5. Install Development Tools
-```powershell
-# Visual Studio Code with Rust extension
-choco install vscode -y
-
-# Additional useful tools
-choco install windows-sdk-10-version-2004-all -y
-choco install dotnet-sdk -y
-```
-
-### Environment Configuration
-
-#### Set Environment Variables
-```powershell
-# Add to System Environment Variables (permanent)
-[Environment]::SetEnvironmentVariable("LLAMA_CUDA", "1", "Machine")
-[Environment]::SetEnvironmentVariable("CMAKE_GENERATOR", "Ninja", "Machine")
-
-# For current session
-$env:LLAMA_CUDA = "1"
-$env:CMAKE_GENERATOR = "Ninja"
-```
-
-#### Configure Rust
-```powershell
-# Set MSVC as default linker
-rustup toolchain install stable-x86_64-pc-windows-msvc
-rustup default stable-x86_64-pc-windows-msvc
-
-# Install additional targets
-rustup target add x86_64-pc-windows-msvc
-```
-
-### Building Mullama
-
-#### Basic Build
-```powershell
-# Clone repository
-git clone --recurse-submodules https://github.com/local-llm-net/mullama.git
-cd mullama
-
-# Basic build
-cargo build --release
-
-# Build with all features
-cargo build --release --features full
-```
-
-#### Windows-Specific Build Flags
-```powershell
-# High-performance build with Windows optimizations
-$env:RUSTFLAGS = "-C target-cpu=native -C opt-level=3 -C lto=fat"
-$env:CMAKE_BUILD_TYPE = "Release"
-
-# Build with optimizations
-cargo build --release --features full
-
-# For debugging issues
-$env:RUST_LOG = "debug"
-$env:RUST_BACKTRACE = "1"
-cargo build --features full
-```
-
-#### GPU Acceleration (NVIDIA)
-```powershell
-# Install CUDA Toolkit
-# Download from: https://developer.nvidia.com/cuda-downloads
-
-# Set CUDA environment
-$env:CUDA_PATH = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.0"
-$env:LLAMA_CUDA = "1"
-$env:CUDA_DOCKER_ARCH = "compute_75,compute_80,compute_86"
-
-# Build with CUDA support
-cargo build --release --features "full,cuda"
-```
+No Chocolatey, Ninja or Developer Command Prompt is needed: the build finds Visual Studio itself and
+uses its CMake generator. The manual steps, the static C runtime used by release builds, GPU
+backends and fixes for long-path (FTK1011) and ClangCL errors are in
+[BUILDING.md](../BUILDING.md#windows).
 
 ### Windows-Specific Configuration
-
-#### Audio System Configuration
-```toml
-# Add to Cargo.toml for Windows-specific audio
-[target.'cfg(windows)'.dependencies]
-windows = { version = "0.48", features = [
-    "Win32_Media_Audio",
-    "Win32_Media_Audio_DirectSound",
-    "Win32_System_Com",
-    "Win32_Foundation"
-]}
-```
 
 #### Firewall Configuration
 ```powershell
@@ -192,6 +64,10 @@ New-NetFirewallRule -DisplayName "Mullama API" -Direction Inbound -Protocol TCP 
 ---
 
 ## 🐧 Linux Setup
+
+The packages needed to build are listed in [BUILDING.md](../BUILDING.md#linux). The lists below add
+optional audio, image and media libraries for the `multimodal`, `streaming-audio` and
+`format-conversion` features.
 
 ### Ubuntu/Debian Dependencies
 
@@ -419,203 +295,30 @@ cargo install --path . --features full
 
 ## 🍎 macOS Setup
 
-### Prerequisites Installation
-
-#### Install Xcode Command Line Tools
-```bash
-# Install Xcode command line tools
-xcode-select --install
-
-# Accept license
-sudo xcodebuild -license accept
-
-# Install Xcode (optional, for full IDE)
-# Download from Mac App Store
-```
-
-#### Install Homebrew
-```bash
-# Install Homebrew package manager
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-
-# Add Homebrew to PATH
-echo 'eval "$(/opt/homebrew/bin/brew shellenv)"' >> ~/.zprofile
-eval "$(/opt/homebrew/bin/brew shellenv)"
-```
-
-#### Install Core Dependencies
-```bash
-# Install build essentials
-brew install \
-    cmake \
-    pkg-config \
-    git \
-    curl \
-    wget \
-    llvm \
-    ninja
-
-# Install Rust
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-source ~/.cargo/env
-rustup default stable
-```
-
-#### Audio Dependencies
-```bash
-# Core Audio framework is included in macOS
-# Install additional audio processing libraries
-brew install \
-    portaudio \
-    libsamplerate \
-    libsndfile \
-    flac \
-    libvorbis \
-    opus \
-    lame \
-    mad \
-    jack
-
-# FFmpeg for media processing
-brew install ffmpeg
-
-# Audio development tools
-brew install \
-    aubio \
-    fftw \
-    vamp-plugin-sdk
-```
-
-#### Image Processing Dependencies
-```bash
-# Image processing libraries
-brew install \
-    libpng \
-    jpeg \
-    libtiff \
-    webp \
-    giflib \
-    imagemagick
-
-# Graphics libraries
-brew install \
-    sdl2 \
-    cairo \
-    pango
-```
-
-#### System Libraries
-```bash
-# Development libraries
-brew install \
-    openssl@3 \
-    libffi \
-    sqlite \
-    postgresql@14 \
-    mysql
-
-# Development tools
-brew install \
-    gdb \
-    lldb \
-    valgrind \
-    htop
-```
-
-### macOS-Specific Configuration
-
-#### Environment Setup
-```bash
-# Add to ~/.zshrc or ~/.bash_profile
-export PATH="/opt/homebrew/bin:$PATH"
-export PKG_CONFIG_PATH="/opt/homebrew/lib/pkgconfig"
-export LDFLAGS="-L/opt/homebrew/lib"
-export CPPFLAGS="-I/opt/homebrew/include"
-
-# For OpenSSL
-export OPENSSL_DIR="/opt/homebrew/opt/openssl@3"
-export OPENSSL_LIB_DIR="/opt/homebrew/opt/openssl@3/lib"
-export OPENSSL_INCLUDE_DIR="/opt/homebrew/opt/openssl@3/include"
-
-# Rust optimization flags
-export RUSTFLAGS="-C target-cpu=native -C opt-level=3"
-
-# Reload environment
-source ~/.zshrc
-```
-
-#### macOS Metal Configuration (Apple Silicon)
-```bash
-# For Apple Silicon Macs with Metal acceleration
-export LLAMA_METAL=1
-export GGML_METAL=1
-
-# Metal performance shaders
-export GGML_METAL_NDEBUG=1
-
-# For Intel Macs with OpenCL
-export LLAMA_CLBLAST=1
-```
-
-#### Audio System Configuration
-```bash
-# Configure Core Audio
-# Core Audio is automatically configured on macOS
-
-# For Jack Audio (professional audio)
-# Start JackPilot or use command line
-# brew services start jack
-
-# Test audio
-say "Audio test successful"
-```
-
 ### Building on macOS
 
-#### Apple Silicon (M1/M2/M3) Build
 ```bash
-# Clone repository
-git clone --recurse-submodules https://github.com/local-llm-net/mullama.git
-cd mullama
-
-# Apple Silicon optimized build
-export RUSTFLAGS="-C target-cpu=apple-m1 -C opt-level=3"
-export LLAMA_METAL=1
-
-# Build with Metal acceleration
-cargo build --release --features full
-
-# For debugging
-export RUST_LOG="debug"
-cargo build --features full
+./scripts/setup-dev-macos.sh        # add --yes to skip the questions
 ```
 
-#### Intel Mac Build
+The script checks the Xcode Command Line Tools and Homebrew, installs `cmake` and `node`, offers
+the Metal Toolchain on Apple Silicon, fetches the submodule and builds the CLI. By hand:
+
 ```bash
-# Intel Mac optimized build
-export RUSTFLAGS="-C target-cpu=native -C opt-level=3"
-
-# With OpenCL acceleration (if available)
-export LLAMA_CLBLAST=1
-brew install clblast
-
-# Build
-cargo build --release --features full
+xcode-select --install
+brew install cmake node
+xcodebuild -downloadComponent MetalToolchain   # Apple Silicon with Xcode, for Metal
+cargo build --features daemon
 ```
 
-#### macOS-Specific Cargo Configuration
-```toml
-# Add to .cargo/config.toml
-[target.x86_64-apple-darwin]
-rustflags = ["-C", "link-arg=-undefined", "-C", "link-arg=dynamic_lookup"]
+Metal is turned on automatically on Apple Silicon when the Metal compiler is installed
+(`LLAMA_METAL=1` forces it). No Ninja, OpenSSL variables or `.cargo/config.toml` linker flags are
+needed. See [BUILDING.md](../BUILDING.md#macos).
 
-[target.aarch64-apple-darwin]
-rustflags = ["-C", "link-arg=-undefined", "-C", "link-arg=dynamic_lookup"]
-
-# For Apple Silicon with Metal
-[target.aarch64-apple-darwin.env]
-LLAMA_METAL = "1"
-GGML_METAL = "1"
+#### Optional libraries
+```bash
+# Only for the format-conversion feature
+brew install ffmpeg pkg-config
 ```
 
 ---
@@ -626,22 +329,12 @@ GGML_METAL = "1"
 
 #### Windows CUDA Setup
 ```powershell
-# Download and install CUDA Toolkit 12.0+
-# https://developer.nvidia.com/cuda-downloads
+# Install the CUDA Toolkit (12.x): https://developer.nvidia.com/cuda-downloads
+# The installer sets CUDA_PATH and puts nvcc on PATH.
+nvcc --version
 
-# Install cuDNN
-# https://developer.nvidia.com/cudnn
-
-# Set environment variables
-$env:CUDA_PATH = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.0"
-$env:CUDNN_PATH = "C:\tools\cuda"
-$env:LLAMA_CUDA = "1"
-
-# Add to PATH
-$env:PATH = "$env:CUDA_PATH\bin;$env:CUDNN_PATH\bin;$env:PATH"
-
-# Build with CUDA
-cargo build --release --features "full,cuda"
+# Build with CUDA (the `cuda` feature is the same as LLAMA_CUDA=1)
+cargo build --release --features "daemon,cuda"
 ```
 
 #### Linux CUDA Setup
@@ -697,16 +390,12 @@ cargo build --release --features "full,rocm"
 
 #### Metal Configuration
 ```bash
-# Metal is included with macOS
-# Enable Metal acceleration
+# On Apple Silicon Metal is used automatically when the Metal Toolchain is
+# installed (xcodebuild -downloadComponent MetalToolchain). To force it:
 export LLAMA_METAL=1
-export GGML_METAL=1
 
-# For maximum performance
-export GGML_METAL_NDEBUG=1
-
-# Build with Metal
-cargo build --release --features "full,metal"
+# There is no `metal` cargo feature
+cargo build --release --features daemon
 ```
 
 ### OpenCL (Cross-platform)
@@ -724,8 +413,8 @@ brew install clblast
 # Set environment
 export LLAMA_CLBLAST=1
 
-# Build with OpenCL
-cargo build --release --features "full,opencl"
+# Build with OpenCL (there is no `opencl` cargo feature; the variable selects it)
+cargo build --release --features daemon
 ```
 
 ---
@@ -809,8 +498,7 @@ export RUSTFLAGS="-C target-cpu=apple-m1 -C opt-level=3 -C lto=fat"
 # Memory management for Apple Silicon
 export MALLOC_CONF="background_thread:true,metadata_thp:auto"
 
-# Metal performance shaders optimization
-export GGML_METAL_NDEBUG=1
+# Metal performance HUD off
 export MTL_HUD_ENABLED=0
 ```
 
@@ -850,29 +538,16 @@ export MTL_HUD_ENABLED=0
 
 #### Windows Issues
 
-**Issue: MSVC compiler not found**
-```powershell
-# Solution: Install Visual Studio Build Tools
-# Ensure C++ build tools workload is installed
-# Set environment variable
-$env:CC = "cl.exe"
-$env:CXX = "cl.exe"
-```
+Build problems (compiler or CMake not found, FTK1011 / path too long, ClangCL on Arm64, Ninja vs
+the Visual Studio generator, C runtime mismatches) are covered in
+[BUILDING.md](../BUILDING.md#troubleshooting).
 
 **Issue: Link errors with CUDA**
 ```powershell
 # Solution: Check CUDA installation
 nvcc --version
-# Ensure CUDA_PATH is set correctly
-$env:CUDA_PATH = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.0"
-```
-
-**Issue: Audio features not working**
-```powershell
-# Solution: Install Visual C++ Redistributables
-choco install vcredist-all -y
-# Check Windows audio service
-Get-Service -Name "AudioEndpointBuilder"
+# Ensure CUDA_PATH points at the installed toolkit version
+$env:CUDA_PATH = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.4"
 ```
 
 #### Linux Issues
@@ -925,13 +600,12 @@ echo 'export PATH="/opt/homebrew/bin:$PATH"' >> ~/.zshrc
 source ~/.zshrc
 ```
 
-**Issue: Metal compilation errors**
+**Issue: Metal compilation errors ("cannot execute tool 'metal'")**
 ```bash
-# Solution: Check Metal support
-system_profiler SPDisplaysDataType | grep Metal
-
-# Update to latest macOS
-softwareupdate -l
+# Solution: install the Metal Toolchain (comes with Xcode)
+xcodebuild -downloadComponent MetalToolchain
+# or build CPU-only
+unset LLAMA_METAL
 ```
 
 ### Performance Issues

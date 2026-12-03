@@ -7,6 +7,10 @@ description: Install platform-specific dependencies for Mullama on Linux, macOS,
 
 Mullama builds native code via llama.cpp and supports optional audio, image, and video processing. This page covers the platform-specific dependencies you need to install.
 
+!!! tip "The build toolchain"
+
+    [BUILDING.md](https://github.com/local-llm-net/mullama/blob/main/BUILDING.md) in the repository is the reference for the tools a source build needs on each OS (Rust, CMake, a C++ compiler, libclang), their versions, the setup scripts for macOS (`scripts/setup-dev-macos.sh`) and Windows (`scripts/setup-dev-windows.ps1`), build environment variables and troubleshooting. This page adds the optional libraries per feature.
+
 !!! info "Install Only What You Need"
 
     Not all dependencies are required. The sections below are organized by feature -- only install the packages for the features you plan to use. If you only need text generation, the essential build tools are sufficient.
@@ -235,8 +239,10 @@ eval "$(/opt/homebrew/bin/brew shellenv)"
 ### Core Build Dependencies
 
 ```bash
-brew install cmake pkg-config
+brew install cmake
 ```
+
+Or run `./scripts/setup-dev-macos.sh` from the repository: it checks the Command Line Tools and Homebrew, installs `cmake` and `node`, offers the Metal Toolchain and builds the CLI.
 
 ### Audio Libraries
 
@@ -283,67 +289,27 @@ brew install \
     ffmpeg
 ```
 
-### Environment Configuration
-
-Add to your `~/.zshrc` (or `~/.bash_profile`):
-
-```bash
-export PATH="/opt/homebrew/bin:$PATH"
-export PKG_CONFIG_PATH="/opt/homebrew/lib/pkgconfig:$PKG_CONFIG_PATH"
-export LDFLAGS="-L/opt/homebrew/lib"
-export CPPFLAGS="-I/opt/homebrew/include"
-```
-
-Reload your shell:
-
-```bash
-source ~/.zshrc
-```
-
 !!! tip "Metal GPU Acceleration"
 
-    On Apple Silicon (M1/M2/M3/M4), Metal GPU acceleration is available automatically. No additional drivers or packages are needed. See [GPU Acceleration](gpu.md) for details.
+    On Apple Silicon (M1/M2/M3/M4), the build turns Metal on automatically when the Metal shader compiler is installed. It comes with Xcode: run `xcodebuild -downloadComponent MetalToolchain`. Without it the build is CPU-only. See [GPU Acceleration](gpu.md) for details.
 
 ---
 
 ## Windows
 
-### Visual Studio Build Tools
+### Build Tools
 
-!!! warning "Required"
-
-    A C++17 compiler is required to build the native llama.cpp code.
-
-=== "Visual Studio Community (Recommended)"
-
-    Download [Visual Studio Community 2022](https://visualstudio.microsoft.com/vs/community/) and select:
-
-    - **Desktop development with C++** workload
-        - MSVC v143 -- VS 2022 C++ x64/x86 build tools
-        - Windows 11 SDK (latest version)
-        - CMake tools for Visual Studio
-
-=== "Build Tools Only (Smaller)"
-
-    Download [Visual Studio Build Tools 2022](https://visualstudio.microsoft.com/downloads/#build-tools-for-visual-studio-2022) and install the **C++ build tools** workload.
-
-### CMake
-
-CMake is included with Visual Studio. If you need a standalone installation:
+From the repository root, in PowerShell (5.1 or 7):
 
 ```powershell
-# Using Chocolatey
-choco install cmake -y
-
-# Or download from https://cmake.org/download/
+powershell -ExecutionPolicy Bypass -File scripts\setup-dev-windows.ps1   # add -Vulkan for the Vulkan SDK, -DryRun to preview
 ```
 
-### Core Dependencies
+It installs with `winget` whatever is missing -- Rust, Git, CMake, LLVM (libclang), Node.js LTS and Visual Studio 2022 Build Tools with the **Desktop development with C++** workload (plus the ClangCL toolset on Arm64) -- turns on long paths and builds the CLI. The manual commands are in [BUILDING.md](https://github.com/local-llm-net/mullama/blob/main/BUILDING.md#windows).
 
-```powershell
-choco install git cmake ninja -y
-refreshenv
-```
+!!! info "No Chocolatey, Ninja or Developer prompt needed"
+
+    The build finds Visual Studio itself and uses its CMake generator (CMake 3.29+; 4.2+ with Visual Studio 2026). If a build fails with `FTK1011` or a path-length error, turn on long paths and use a short target directory such as `C:\t` -- see [Troubleshooting](https://github.com/local-llm-net/mullama/blob/main/BUILDING.md#troubleshooting).
 
 ### Audio Dependencies
 
@@ -361,11 +327,7 @@ Image processing libraries are bundled by the Rust `image` crate on Windows. No 
 
 !!! note "Required for feature: `format-conversion`"
 
-```powershell
-choco install ffmpeg -y
-```
-
-Or download from [ffmpeg.org](https://ffmpeg.org/download.html) and add the `bin` directory to your system PATH.
+The `format-conversion` feature links the FFmpeg libraries, so it needs FFmpeg's development files (headers and import libraries), not only `ffmpeg.exe`: install them with [vcpkg](https://vcpkg.io) (`vcpkg install ffmpeg`) or unpack a "shared" development build and set `FFMPEG_DIR` to it.
 
 ### CUDA Toolkit (Optional)
 
@@ -375,15 +337,14 @@ Or download from [ffmpeg.org](https://ffmpeg.org/download.html) and add the `bin
 
 ### Environment Variables
 
-Set permanently via PowerShell (administrator):
+GPU backends are chosen at build time, for example:
 
 ```powershell
-# Ensure Ninja is used for CMake (faster builds)
-[Environment]::SetEnvironmentVariable("CMAKE_GENERATOR", "Ninja", "Machine")
-
-# For CUDA GPU acceleration (if applicable)
-[Environment]::SetEnvironmentVariable("LLAMA_CUDA", "1", "Machine")
+# For CUDA GPU acceleration (same as --features cuda)
+$env:LLAMA_CUDA = "1"
 ```
+
+All build variables are listed in [BUILDING.md](https://github.com/local-llm-net/mullama/blob/main/BUILDING.md#environment-variables).
 
 ---
 
@@ -413,14 +374,14 @@ git submodule update --remote --merge
 
 | Feature | Linux (apt) | macOS (brew) | Windows |
 |---------|-------------|--------------|---------|
-| Core (no features) | `build-essential cmake pkg-config` | `cmake pkg-config` | VS Build Tools, CMake |
+| Core (no features) | `build-essential cmake pkg-config libclang-dev` | Xcode Command Line Tools, `cmake` | VS Build Tools (C++), CMake, LLVM |
 | `multimodal` (audio) | `libasound2-dev libpulse-dev libflac-dev libvorbis-dev libopus-dev` | `portaudio libsndfile flac libvorbis opus` | Windows SDK (included) |
 | `multimodal` (image) | `libpng-dev libjpeg-dev libtiff-dev libwebp-dev` | `libpng jpeg libtiff webp` | None (bundled) |
 | `streaming-audio` | Same as multimodal audio | Same as multimodal audio | Same as multimodal audio |
-| `format-conversion` | `ffmpeg libavcodec-dev libavformat-dev libavutil-dev` | `ffmpeg` | `ffmpeg` via Chocolatey |
+| `format-conversion` | `ffmpeg libavcodec-dev libavformat-dev libavutil-dev` | `ffmpeg` | FFmpeg dev libraries (vcpkg or `FFMPEG_DIR`) |
 | `web`, `websockets` | `libssl-dev` | Included via macOS | Included via Schannel |
 | GPU (CUDA) | CUDA Toolkit + nvidia-driver | N/A | CUDA Toolkit |
-| GPU (Metal) | N/A | Automatic (Apple Silicon) | N/A |
+| GPU (Metal) | N/A | Automatic on Apple Silicon with the Metal Toolchain | N/A |
 | GPU (ROCm) | ROCm packages | N/A | N/A |
 
 ---
@@ -440,10 +401,9 @@ If you do not have Rust installed, use rustup:
 === "Windows"
 
     ```powershell
-    # Using Chocolatey
-    choco install rustup.install -y
-    refreshenv
-    rustup default stable-x86_64-pc-windows-msvc
+    winget install --id Rustlang.Rustup -e
+    # open a new terminal, then:
+    rustup default stable
     ```
 
     Or download from [rustup.rs](https://rustup.rs).
@@ -453,7 +413,7 @@ Verify the installation:
 ```bash
 rustc --version   # Should be 1.75.0 or later
 cargo --version
-cmake --version   # Should be 3.12 or later
+cmake --version   # 3.14 or later (Windows: 3.29 or later)
 ```
 
 ---
@@ -507,12 +467,7 @@ cmake --version   # Should be 3.12 or later
 
 ??? question "MSVC compiler not found (Windows)"
 
-    Ensure the C++ build tools workload is installed in Visual Studio. Open a **Developer Command Prompt** or set the compiler explicitly:
-
-    ```powershell
-    $env:CC = "cl.exe"
-    $env:CXX = "cl.exe"
-    ```
+    Install Visual Studio 2022 Build Tools with the **Desktop development with C++** workload (`scripts\setup-dev-windows.ps1` does this). A Developer Command Prompt is not needed. More build errors (long paths, ClangCL, generators) are covered in [BUILDING.md](https://github.com/local-llm-net/mullama/blob/main/BUILDING.md#troubleshooting).
 
 ??? question "'alsa/asoundlib.h' not found"
 

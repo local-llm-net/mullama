@@ -17,19 +17,18 @@ Thank you for your interest in contributing to Mullama! We welcome contributions
 
 ### Prerequisites
 
-- **Rust 1.70+** with `cargo`
-- **CMake 3.12+**
-- **C++17 compiler** (GCC 8+, Clang 7+, or MSVC 2019+)
-- **Git** with submodule support
+Rust (stable, 1.75+), CMake, a C++17 compiler, libclang and Git with submodules.
+**[BUILDING.md](BUILDING.md)** has the exact requirements and versions for Linux, macOS and Windows,
+setup scripts (`scripts/setup-dev-macos.sh`, `scripts/setup-dev-windows.ps1`), the build
+environment variables and troubleshooting.
 
 ### Development Dependencies
 
 ```bash
 # Install development tools
+rustup component add clippy rustfmt
 cargo install cargo-watch
 cargo install cargo-tarpaulin
-cargo install cargo-clippy
-cargo install rustfmt
 
 # For documentation
 cargo install mdbook
@@ -42,11 +41,11 @@ cargo install mdbook
 git clone --recurse-submodules https://github.com/local-llm-net/mullama.git
 cd mullama
 
-# Build
-cargo build
+# Build the library and the `mullama` CLI/daemon
+cargo build --features daemon
 
-# Run tests
-cargo test
+# Run the unit tests (no model needed)
+cargo test --lib --features daemon
 
 # Run tests with coverage
 cargo tarpaulin --out html

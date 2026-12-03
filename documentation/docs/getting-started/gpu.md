@@ -142,9 +142,9 @@ export LLAMA_METAL=1
 cargo build --release --features full
 ```
 
-!!! success "No Extra Setup Needed"
+!!! success "Automatic on Apple Silicon"
 
-    On Apple Silicon, Metal acceleration works out of the box. The environment variable simply enables the Metal compute backend in llama.cpp during compilation.
+    On Apple Silicon the build turns Metal on by itself when the Metal shader compiler is installed; `LLAMA_METAL=1` forces it. The compiler comes with Xcode (`xcodebuild -downloadComponent MetalToolchain`); without it the build is CPU-only and prints a warning. See [BUILDING.md](https://github.com/local-llm-net/mullama/blob/main/BUILDING.md#macos).
 
 ### Verify Metal Support
 
@@ -161,11 +161,8 @@ Metal Family: Supported, Metal GPUFamily Apple 9
 ### Metal-Specific Configuration
 
 ```bash
-# Enable Metal (required for build)
+# Force Metal on (the default on Apple Silicon when the Metal Toolchain is installed)
 export LLAMA_METAL=1
-
-# Disable Metal debug output for production (faster)
-export GGML_METAL_NDEBUG=1
 ```
 
 !!! tip "Unified Memory Advantage"
@@ -668,11 +665,7 @@ let ctx_params = ContextParams::default()
 
 ??? question "Metal performance is slow"
 
-    Disable debug output:
-
-    ```bash
-    export GGML_METAL_NDEBUG=1
-    ```
+    Check that the build actually used Metal: a "Metal Toolchain not found; building llama.cpp CPU-only" warning during `cargo build` means it did not. Install it with `xcodebuild -downloadComponent MetalToolchain` and rebuild.
 
     Use `-1` for `n_gpu_layers` to offload all layers. Apple Silicon unified memory can handle this.
 

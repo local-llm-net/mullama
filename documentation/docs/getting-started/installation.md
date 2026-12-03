@@ -235,35 +235,41 @@ cd mullama
 
 ### Step 2: Install Platform Dependencies
 
-See [Platform Setup](platform-setup.md) for OS-specific packages. At minimum you need:
+You need Rust, CMake, a C++ compiler and libclang. [BUILDING.md](https://github.com/local-llm-net/mullama/blob/main/BUILDING.md) lists the versions per OS; [Platform Setup](platform-setup.md) adds the optional libraries per feature.
 
 ```bash
 # Ubuntu/Debian
-sudo apt install -y build-essential cmake pkg-config git
+sudo apt install -y build-essential cmake pkg-config git libclang-dev libssl-dev
 
-# macOS
-xcode-select --install && brew install cmake pkg-config
+# macOS: Command Line Tools, Homebrew cmake/node, optional Metal Toolchain
+./scripts/setup-dev-macos.sh
+```
 
-# Windows: Install Visual Studio Build Tools + CMake
+```powershell
+# Windows (x64 or Arm64): VS Build Tools, CMake, LLVM, Rust, Git, Node via winget
+powershell -ExecutionPolicy Bypass -File scripts\setup-dev-windows.ps1
 ```
 
 ### Step 3: Build
 
 ```bash
-# Debug build (faster compilation, slower runtime)
-cargo build --features full
+# The library and the `mullama` CLI/daemon (debug: faster to compile)
+cargo build --features daemon
 
-# Release build (slower compilation, optimized runtime)
-cargo build --release --features full
-
-# Build only the daemon
+# Optimized release build
 cargo build --release --features daemon
+
+# Everything, including the audio/image/FFmpeg features (needs their libraries, see Platform Setup)
+cargo build --release --features full
 ```
 
 ### Step 4: Run Tests
 
 ```bash
-# Run all tests
+# Unit tests, no model needed (what CI runs on macOS and Windows)
+cargo test --lib --features daemon
+
+# All tests with every non-GPU feature (what CI runs on Linux)
 cargo test --features full
 
 # Run specific test modules
@@ -545,7 +551,8 @@ Download pre-built daemon binaries from the [GitHub Releases](https://github.com
     # macOS
     xcode-select --install
 
-    # Windows: Install Visual Studio Build Tools
+    # Windows: Visual Studio 2022 Build Tools with the C++ workload,
+    # CMake and LLVM -- scripts\setup-dev-windows.ps1 installs them
     ```
 
 ??? question "pip install fails on Linux"

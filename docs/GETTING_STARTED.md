@@ -59,88 +59,25 @@ mullama = { version = "0.1.1", features = ["full"] }
 
 ### Platform-Specific Setup
 
-> **📋 For detailed setup instructions**: See [Platform Setup Guide](./PLATFORM_SETUP.md)
+Building from source (including `cargo install`) needs Rust, CMake, a C++ compiler and libclang.
+**[BUILDING.md](../BUILDING.md)** is the reference for every OS: requirements and versions, the
+environment variables and troubleshooting.
 
-#### Quick Setup by Platform
+```bash
+# macOS: Xcode Command Line Tools, Homebrew cmake/node, optional Metal Toolchain
+./scripts/setup-dev-macos.sh
 
-**Windows (PowerShell as Administrator)**
+# Linux (Debian/Ubuntu)
+sudo apt install -y build-essential cmake pkg-config git libclang-dev libssl-dev
+```
+
 ```powershell
-# Install package manager and dependencies
-Set-ExecutionPolicy Bypass -Scope Process -Force
-iex ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))
-choco install cmake git rustup.install llvm ninja -y
-refreshenv
-
-# Audio dependencies
-choco install vcredist-all -y
-
-# For CUDA support (optional)
-# Download CUDA Toolkit from: https://developer.nvidia.com/cuda-downloads
+# Windows (x64 or Arm64): Visual Studio Build Tools, CMake, LLVM, Rust, Git, Node via winget
+powershell -ExecutionPolicy Bypass -File scripts\setup-dev-windows.ps1
 ```
 
-**Linux (Ubuntu/Debian)**
-```bash
-# Essential build tools
-sudo apt update
-sudo apt install -y build-essential cmake pkg-config git curl
-
-# Audio dependencies (required for streaming-audio feature)
-sudo apt install -y libasound2-dev libpulse-dev pulseaudio-utils
-
-# Additional audio formats
-sudo apt install -y libflac-dev libvorbis-dev libopus-dev libmp3lame-dev
-
-# Media processing (for format-conversion feature)
-sudo apt install -y ffmpeg libavcodec-dev libavformat-dev libavutil-dev
-
-# Image processing (for multimodal feature)
-sudo apt install -y libpng-dev libjpeg-dev libtiff-dev libwebp-dev
-
-# Install Rust
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-source ~/.cargo/env
-```
-
-**Linux (CentOS/RHEL/Fedora)**
-```bash
-# For CentOS/RHEL
-sudo yum groupinstall -y "Development Tools"
-sudo yum install -y epel-release cmake3 pkg-config git alsa-lib-devel pulseaudio-libs-devel
-
-# For Fedora
-sudo dnf groupinstall -y "Development Tools" "Development Libraries"
-sudo dnf install -y cmake pkg-config git alsa-lib-devel pulseaudio-libs-devel \
-    flac-devel libvorbis-devel opus-devel lame-devel ffmpeg-devel
-
-# Install Rust
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-source ~/.cargo/env
-```
-
-**macOS**
-```bash
-# Install Xcode command line tools
-xcode-select --install
-
-# Install Homebrew
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-
-# Install dependencies
-brew install cmake pkg-config git llvm ninja
-
-# Audio dependencies
-brew install portaudio libsamplerate libsndfile flac libvorbis opus lame jack
-
-# Media processing
-brew install ffmpeg imagemagick
-
-# Image processing
-brew install libpng jpeg libtiff webp
-
-# Install Rust
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-source ~/.cargo/env
-```
+The `multimodal`, `streaming-audio` and `format-conversion` features need extra audio, image and
+FFmpeg libraries on Linux; [BUILDING.md](../BUILDING.md#linux) lists them.
 
 ### GPU Acceleration Setup
 
