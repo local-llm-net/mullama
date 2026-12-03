@@ -60,6 +60,8 @@ fn main() {
     println!("cargo:rerun-if-env-changed=LLAMA_BLAS_VENDOR");
     println!("cargo:rerun-if-env-changed=LLAMA_NO_ACCELERATE");
     println!("cargo:rerun-if-env-changed=VULKAN_SDK");
+    println!("cargo:rerun-if-env-changed=CMAKE_GENERATOR");
+    println!("cargo:rerun-if-env-changed=CMAKE_GENERATOR_TOOLSET");
 
     // Track UI assets for embedded-ui feature
     // This ensures Cargo rebuilds when UI files change
@@ -276,15 +278,18 @@ fn setup_windows() {
     println!("cargo:rustc-link-lib=user32");
     println!("cargo:rustc-link-lib=kernel32");
 
-    // Check for Visual Studio
+    // A Developer Command Prompt sets VCINSTALLDIR; pick the library
+    // directory for the target architecture, not always x64.
     if let Ok(vs_path) = env::var("VCINSTALLDIR") {
-        println!("cargo:rustc-link-search=native={}/lib/x64", vs_path);
-    }
-
-    // Windows-specific compiler flags
-    if env::var("PROFILE").unwrap() == "release" {
-        println!("cargo:rustc-env=CFLAGS=/O2 /GL /DNDEBUG");
-        println!("cargo:rustc-env=CXXFLAGS=/O2 /GL /DNDEBUG");
+        let arch_dir = match env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
+            Ok("aarch64") => "arm64",
+            Ok("x86") => "x86",
+            _ => "x64",
+        };
+        let lib_dir = Path::new(&vs_path).join("lib").join(arch_dir);
+        if lib_dir.exists() {
+            println!("cargo:rustc-link-search=native={}", lib_dir.display());
+        }
     }
 }
 
@@ -323,17 +328,6 @@ fn setup_macos(target_arch: &str) {
             }
         }
     }
-
-    // macOS-specific compiler flags
-    if env::var("PROFILE").unwrap() == "release" {
-        if target_arch == "aarch64" {
-            println!("cargo:rustc-env=CFLAGS=-O3 -mcpu=apple-m1");
-            println!("cargo:rustc-env=CXXFLAGS=-O3 -mcpu=apple-m1");
-        } else {
-            println!("cargo:rustc-env=CFLAGS=-O3 -march=native");
-            println!("cargo:rustc-env=CXXFLAGS=-O3 -march=native");
-        }
-    }
 }
 
 /// Returns true if the Metal shader compiler can actually run. `xcrun --find`
@@ -352,12 +346,6 @@ fn setup_linux() {
 
     // Check for audio libraries using pkg-config
     check_audio_libraries();
-
-    // Linux-specific compiler flags
-    if env::var("PROFILE").unwrap() == "release" {
-        println!("cargo:rustc-env=CFLAGS=-O3 -march=native -mtune=native -DNDEBUG");
-        println!("cargo:rustc-env=CXXFLAGS=-O3 -march=native -mtune=native -DNDEBUG");
-    }
 
     // Check for NUMA support
     if pkg_config::probe_library("numa").is_ok() {
@@ -414,17 +402,22 @@ fn build_llama_cpp(llama_cpp_path: &PathBuf) -> PathBuf {
 
     // Platform-specific CMake configurations (by target, not host)
     if target_os() == "windows" {
-        // The Visual Studio generator's platform (ignored by Ninja).
-        let platform = match env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
-            Ok("aarch64") => "ARM64",
-            _ => "x64",
-        };
-        cmake_config.define("CMAKE_GENERATOR_PLATFORM", platform);
-        // ggml-cpu refuses MSVC proper on ARM64 unless GGML_NATIVE=ON (a
-        // build tied to the build machine's CPU): build llama.cpp with the
-        // Visual Studio ClangCL toolset there, which takes portable flags.
-        if platform == "ARM64" && env::var_os("CMAKE_GENERATOR_TOOLSET").is_none() {
-            cmake_config.generator_toolset("ClangCL");
+        // A platform and a toolset only mean something to the Visual Studio
+        // generators (the default on Windows); CMake rejects both with Ninja
+        // or NMake (`CMAKE_GENERATOR=Ninja`), where the compiler comes from
+        // CC/CXX or the environment instead.
+        if visual_studio_generator() {
+            let platform = match env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
+                Ok("aarch64") => "ARM64",
+                _ => "x64",
+            };
+            cmake_config.define("CMAKE_GENERATOR_PLATFORM", platform);
+            // ggml-cpu refuses MSVC proper on ARM64 unless GGML_NATIVE=ON (a
+            // build tied to the build machine's CPU): build llama.cpp with the
+            // Visual Studio ClangCL toolset there, which takes portable flags.
+            if platform == "ARM64" && env::var_os("CMAKE_GENERATOR_TOOLSET").is_none() {
+                cmake_config.generator_toolset("ClangCL");
+            }
         }
         // Match the C runtime Rust links: `-C target-feature=+crt-static`
         // gives a self-contained .exe that runs without the VC++ redistributable.
@@ -630,7 +623,17 @@ fn build_llama_cpp(llama_cpp_path: &PathBuf) -> PathBuf {
     cmake_config.define("LLAMA_TOOLS_INSTALL", "OFF");
     cmake_config.define("LLAMA_OPENSSL", "OFF");
 
-    let dst = cmake_config.build();
+    // cmake-rs panics with only "command did not execute successfully" when
+    // configuring or building llama.cpp fails: add what usually causes that
+    // on this platform before passing the panic on.
+    let dst = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cmake_config.build()))
+    {
+        Ok(dst) => dst,
+        Err(panic) => {
+            print_cmake_failure_hints();
+            std::panic::resume_unwind(panic);
+        }
+    };
 
     // Link the built library
     println!("cargo:rustc-link-search=native={}/lib", dst.display());
@@ -661,7 +664,7 @@ fn build_llama_cpp(llama_cpp_path: &PathBuf) -> PathBuf {
         // ggml-cpu / ggml-base use these Win32 APIs.
         println!("cargo:rustc-link-lib=advapi32");
         println!("cargo:rustc-link-lib=shell32");
-    } else if cfg!(target_os = "macos") {
+    } else if target_os() == "macos" {
         // On macOS, use +whole-archive,-bundle for proper symbol inclusion
         println!("cargo:rustc-link-lib=static:+whole-archive,-bundle=ggml-base");
         println!("cargo:rustc-link-lib=static:+whole-archive,-bundle=ggml-cpu");
@@ -727,12 +730,12 @@ fn build_llama_cpp(llama_cpp_path: &PathBuf) -> PathBuf {
     }
 
     // Link standard libraries
-    if cfg!(target_os = "linux") {
+    if target_os() == "linux" {
         println!("cargo:rustc-link-lib=stdc++");
         if openmp {
             println!("cargo:rustc-link-lib=gomp");
         }
-    } else if cfg!(target_os = "macos") {
+    } else if target_os() == "macos" {
         println!("cargo:rustc-link-lib=c++");
     } else if target_os() == "windows" && !crt_static() {
         // Static CRT (`+crt-static`) links libcmt instead, implicitly.
@@ -812,14 +815,14 @@ fn configure_cuda_linking() {
     let cuda_path = env::var("CUDA_PATH")
         .or_else(|_| env::var("CUDA_ROOT"))
         .unwrap_or_else(|_| {
-            if cfg!(target_os = "windows") {
+            if target_os() == "windows" {
                 "C:\\Program Files\\NVIDIA GPU Computing Toolkit\\CUDA\\v12.0".to_string()
             } else {
                 "/usr/local/cuda".to_string()
             }
         });
 
-    let cuda_lib_path = if cfg!(target_os = "windows") {
+    let cuda_lib_path = if target_os() == "windows" {
         format!("{}\\lib\\x64", cuda_path)
     } else {
         format!("{}/lib64", cuda_path)
@@ -830,7 +833,7 @@ fn configure_cuda_linking() {
     // and its FP8 matmul uses cuBLASLt. The toolkit ships a link-time stub of
     // the driver library under lib64/stubs on Linux (the real libcuda.so.1
     // comes with the NVIDIA driver); on Windows cuda.lib is in lib\x64.
-    if !cfg!(target_os = "windows") {
+    if target_os() != "windows" {
         let stubs = format!("{}/stubs", cuda_lib_path);
         if Path::new(&stubs).exists() {
             println!("cargo:rustc-link-search=native={}", stubs);
@@ -863,9 +866,9 @@ fn configure_rocm_linking() {
 }
 
 fn configure_opencl_linking() {
-    if cfg!(target_os = "windows") {
+    if target_os() == "windows" {
         println!("cargo:rustc-link-lib=OpenCL");
-    } else if cfg!(target_os = "macos") {
+    } else if target_os() == "macos" {
         println!("cargo:rustc-link-lib=framework=OpenCL");
     } else if pkg_config::probe_library("OpenCL").is_ok() {
         println!("cargo:rustc-link-lib=OpenCL");
@@ -898,7 +901,7 @@ fn configure_vulkan_linking() {
 
     if target_os() == "windows" {
         println!("cargo:rustc-link-lib=vulkan-1");
-    } else if cfg!(target_os = "macos") {
+    } else if target_os() == "macos" {
         // MoltenVK on macOS
         println!("cargo:rustc-link-lib=MoltenVK");
         println!("cargo:rustc-link-lib=framework=IOSurface");
@@ -910,40 +913,89 @@ fn configure_vulkan_linking() {
 
 // Print helpful error messages for missing dependencies
 fn print_dependency_errors() {
-    let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap();
+    // The tools run on the build machine, so the install hints are per host OS.
+    let host_os = env::consts::OS;
 
-    match target_os.as_str() {
-        "windows" => {
-            if !command_exists("cl") && !command_exists("gcc") {
-                println!("cargo:warning=No C++ compiler found. Install Visual Studio Build Tools or MinGW.");
+    // Ask the `cc` crate which C++ compiler it would use: on MSVC it finds
+    // cl.exe through the Visual Studio installation, so this works outside a
+    // Developer Command Prompt (where `cl` isn't on PATH).
+    if !cxx_compiler_available() {
+        let hint = match host_os {
+            "windows" => {
+                "Install Visual Studio 2022 Build Tools with the \"Desktop development with C++\" \
+                 workload (scripts/setup-dev-windows.ps1 does this)."
             }
-            if !command_exists("cmake") {
-                println!("cargo:warning=CMake not found. Install CMake and add it to PATH.");
-            }
-        }
-        "macos" => {
-            if !command_exists("clang") {
-                println!(
-                    "cargo:warning=Xcode command line tools not found. Run: xcode-select --install"
-                );
-            }
-            if !command_exists("cmake") {
-                println!("cargo:warning=CMake not found. Install with: brew install cmake");
-            }
-        }
-        "linux" => {
-            if !command_exists("gcc") && !command_exists("clang") {
-                println!("cargo:warning=No C++ compiler found. Install build-essential or clang.");
-            }
-            if !command_exists("cmake") {
-                println!("cargo:warning=CMake not found. Install with your package manager.");
-            }
-            if !command_exists("pkg-config") {
-                println!("cargo:warning=pkg-config not found. Install with your package manager.");
-            }
-        }
-        _ => {}
+            "macos" => "Install the Xcode Command Line Tools: xcode-select --install",
+            "linux" => "Install build-essential (or gcc-c++ / clang).",
+            _ => "Install a C++ compiler or set CXX.",
+        };
+        println!(
+            "cargo:warning=No C++ compiler found. {} See BUILDING.md.",
+            hint
+        );
     }
+
+    if !cmake_available() {
+        let hint = match host_os {
+            "windows" => "winget install Kitware.CMake",
+            "macos" => "brew install cmake",
+            _ => "install cmake with your package manager",
+        };
+        println!(
+            "cargo:warning=CMake not found on PATH ({}), or set CMAKE to its path. See BUILDING.md.",
+            hint
+        );
+    }
+
+    if target_os() == "linux" && !command_exists("pkg-config") {
+        println!("cargo:warning=pkg-config not found. Install with your package manager.");
+    }
+}
+
+/// Whether the C++ compiler the `cc` crate picks for this target can be found.
+fn cxx_compiler_available() -> bool {
+    let Ok(tool) = cc::Build::new()
+        .cpp(true)
+        .cargo_metadata(false)
+        .cargo_warnings(false)
+        .try_get_compiler()
+    else {
+        return false;
+    };
+    let path = tool.path();
+    if path.components().count() > 1 {
+        return path.exists();
+    }
+    // A bare name ("c++", or "cl.exe" when no Visual Studio was found):
+    // look it up on PATH without running it.
+    find_on_path(path.as_os_str()).is_some()
+}
+
+fn cmake_available() -> bool {
+    let cmake = env::var_os("CMAKE").unwrap_or_else(|| "cmake".into());
+    Command::new(cmake)
+        .arg("--version")
+        .output()
+        .map(|output| output.status.success())
+        .unwrap_or(false)
+}
+
+/// Find an executable on PATH (trying `.exe` too on Windows hosts).
+fn find_on_path(name: &std::ffi::OsStr) -> Option<PathBuf> {
+    let paths = env::var_os("PATH")?;
+    env::split_paths(&paths).find_map(|dir| {
+        let candidate = dir.join(name);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+        if cfg!(windows) {
+            let exe = candidate.with_extension("exe");
+            if exe.is_file() {
+                return Some(exe);
+            }
+        }
+        None
+    })
 }
 
 // Helper function to check if a command exists
@@ -953,6 +1005,114 @@ fn command_exists(command: &str) -> bool {
         .output()
         .map(|output| output.status.success())
         .unwrap_or(false)
+}
+
+/// The CMake generator cmake-rs will use, looked up the way cmake-rs does
+/// (`CMAKE_GENERATOR_<target>`, `<HOST|TARGET>_CMAKE_GENERATOR`, `CMAKE_GENERATOR`).
+fn cmake_generator() -> Option<String> {
+    let target = env::var("TARGET").unwrap_or_default();
+    let host = env::var("HOST").unwrap_or_default();
+    let kind = if host == target { "HOST" } else { "TARGET" };
+    [
+        format!("CMAKE_GENERATOR_{}", target),
+        format!("CMAKE_GENERATOR_{}", target.replace('-', "_")),
+        format!("{}_CMAKE_GENERATOR", kind),
+        "CMAKE_GENERATOR".to_string(),
+    ]
+    .iter()
+    .find_map(|var| env::var(var).ok())
+}
+
+/// Whether llama.cpp is configured with a Visual Studio generator: the
+/// default on Windows (cmake-rs picks the installed Visual Studio), or one
+/// named explicitly in CMAKE_GENERATOR.
+fn visual_studio_generator() -> bool {
+    match cmake_generator() {
+        None => true,
+        Some(generator) => generator.starts_with("Visual Studio"),
+    }
+}
+
+/// Explain the usual causes of a failed llama.cpp CMake build (the CMake
+/// output above the panic has the actual error).
+fn print_cmake_failure_hints() {
+    let mut hints: Vec<String> = Vec::new();
+    if !cmake_available() {
+        hints.push("CMake was not found: install it and make sure `cmake` is on PATH (or set CMAKE to its path).".into());
+    }
+    match target_os().as_str() {
+        "macos" => {
+            if env::var_os("LLAMA_METAL").is_some() && !metal_toolchain_available() {
+                hints.push(
+                    "LLAMA_METAL is set but the Metal shader compiler (`xcrun -sdk macosx metal`) \
+                     does not run. Install it with `xcodebuild -downloadComponent MetalToolchain`, \
+                     or unset LLAMA_METAL to build CPU-only."
+                        .into(),
+                );
+            }
+        }
+        "windows" => {
+            let out_dir = env::var("OUT_DIR").unwrap_or_default();
+            hints.push(format!(
+                "FTK1011 / MSB8066 / \"path too long\": the build tree under OUT_DIR ({} characters) \
+                 is too deep. Enable long paths (LongPathsEnabled=1, `git config --global core.longpaths true`) \
+                 and build with a short target directory, e.g. `$env:CARGO_TARGET_DIR = \"C:\\t\"`.",
+                out_dir.len()
+            ));
+            if visual_studio_generator() {
+                if env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("aarch64")
+                    && env::var_os("CMAKE_GENERATOR_TOOLSET").is_none()
+                {
+                    hints.push(
+                        "Windows on Arm builds llama.cpp with the Visual Studio ClangCL toolset: \
+                         add the components Microsoft.VisualStudio.Component.VC.Llvm.Clang and \
+                         Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset in the Visual Studio Installer."
+                            .into(),
+                    );
+                }
+                hints.push(
+                    "\"No CMAKE_C_COMPILER could be found\" or an unknown generator: install Visual Studio \
+                     2022 Build Tools with the C++ workload. Visual Studio 2026 needs CMake 4.2 or newer."
+                        .into(),
+                );
+            } else {
+                hints.push(
+                    "With a non-Visual Studio generator (CMAKE_GENERATOR) the generator tool (e.g. ninja) must be \
+                     on PATH; on Arm64 also set CC=clang-cl and CXX=clang-cl."
+                        .into(),
+                );
+            }
+        }
+        _ => {}
+    }
+    hints.push("See BUILDING.md (Troubleshooting) for more.".into());
+    eprintln!("\nmullama: building llama.cpp with CMake failed.");
+    for hint in &hints {
+        eprintln!("  - {}", hint);
+    }
+    eprintln!();
+}
+
+/// How to install libclang (needed by bindgen, which runs on the build machine).
+fn print_libclang_hint() {
+    let how = match env::consts::OS {
+        "windows" => {
+            "Install LLVM (`winget install LLVM.LLVM`) or the Visual Studio component \
+             \"C++ Clang Compiler for Windows\"; both are found automatically. For LLVM \
+             installed elsewhere, set LIBCLANG_PATH to the folder holding libclang.dll."
+        }
+        "macos" => {
+            "Install the Xcode Command Line Tools (`xcode-select --install`), or \
+             `brew install llvm` and set LIBCLANG_PATH=$(brew --prefix llvm)/lib."
+        }
+        _ => {
+            "Install libclang (Debian/Ubuntu: `sudo apt install libclang-dev`; Fedora: \
+             `sudo dnf install clang-devel`), or set LIBCLANG_PATH to the directory holding libclang.so."
+        }
+    };
+    eprintln!("\nmullama: bindgen needs libclang to generate the llama.cpp bindings.");
+    eprintln!("  {}", how);
+    eprintln!("  See BUILDING.md for details.\n");
 }
 
 fn generate_bindings(llama_cpp_path: &Path, _build_path: &Path) {
@@ -987,7 +1147,22 @@ fn generate_bindings(llama_cpp_path: &Path, _build_path: &Path) {
 
     let builder = add_linux_system_include_paths(builder);
 
-    let bindings = builder.generate().expect("Unable to generate bindings");
+    let bindings =
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| builder.generate())) {
+            Ok(result) => result.expect("Unable to generate bindings"),
+            Err(panic) => {
+                // bindgen panics when it can't load libclang.
+                let message = panic
+                    .downcast_ref::<String>()
+                    .map(String::as_str)
+                    .or_else(|| panic.downcast_ref::<&str>().copied())
+                    .unwrap_or_default();
+                if message.contains("libclang") {
+                    print_libclang_hint();
+                }
+                std::panic::resume_unwind(panic);
+            }
+        };
 
     let out_path = PathBuf::from(env::var("OUT_DIR").unwrap());
     bindings
@@ -1059,7 +1234,8 @@ fn build_shim(llama_cpp_path: &Path, dst: &Path) {
         .include(llama_cpp_path.join("vendor"))
         .warnings(false);
     if target_os() == "windows" {
-        chat.flag_if_supported("/std:c++17").flag_if_supported("/EHsc");
+        chat.flag_if_supported("/std:c++17")
+            .flag_if_supported("/EHsc");
     } else {
         chat.flag_if_supported("-std=c++17");
     }
@@ -1067,7 +1243,10 @@ fn build_shim(llama_cpp_path: &Path, dst: &Path) {
 
     // llama-common (installed) and its private static deps (build tree).
     let build = dst.join("build");
-    println!("cargo:rustc-link-search=native={}", build.join("common").display());
+    println!(
+        "cargo:rustc-link-search=native={}",
+        build.join("common").display()
+    );
     println!(
         "cargo:rustc-link-search=native={}",
         build.join("vendor").join("cpp-httplib").display()
