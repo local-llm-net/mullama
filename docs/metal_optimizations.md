@@ -2,7 +2,7 @@
 
 Findings and concrete opportunities surfaced while bringing mullama's M1 numbers
 to parity with ollama. Each item lists effort, expected win, the file to touch,
-and whether it lands in mullama (Rust) or the cognisoc/llama.cpp fork.
+and whether it lands in mullama (Rust) or the local-llm-net/llama.cpp fork.
 
 Reference numbers — qwen2.5-0.5b Q4_K_M on M1, after Phase A.2 fixes:
 - single-session: decode 1 370 tok/s, prefill 1.3 ms, wall 0.81 s
@@ -28,7 +28,7 @@ Reference numbers — qwen2.5-0.5b Q4_K_M on M1, after Phase A.2 fixes:
   KV stays in Metal residency, no host round-trip.
 
 ### T1.2  Skip the host round-trip in session save/restore (unified memory)
-- **Where:** mullama Rust + cognisoc fork
+- **Where:** mullama Rust + local-llm.net fork
   - Rust: `src/context.rs::save_state_seq` / `load_state_seq`
   - Fork: `src/llama-context.cpp::state_seq_get_data` / `state_seq_set_data`
 - **Effort:** 1–2 days (mullama uses what fork exposes)
@@ -46,7 +46,7 @@ Reference numbers — qwen2.5-0.5b Q4_K_M on M1, after Phase A.2 fixes:
   invalidation rules.
 
 ### T1.3  Bring `dev-metal`'s per-op source split + parallel compile
-- **Where:** cognisoc fork — rebase `5d3eb999b metal : per-op source split +
+- **Where:** local-llm.net fork — rebase `5d3eb999b metal : per-op source split +
   parallel compile (#24021)` onto `mullama-parity`
 - **Effort:** 1–2 days rebase work
 - **Why Metal-specific:** llama.cpp's Metal backend currently compiles the
@@ -61,7 +61,7 @@ Reference numbers — qwen2.5-0.5b Q4_K_M on M1, after Phase A.2 fixes:
 ## Tier 2 — measurable wins, modest effort
 
 ### T2.1  Lift `ggml_metal_rsets_init` residency keep-alive for server workloads
-- **Where:** cognisoc fork — `ggml/src/ggml-metal/ggml-metal.cpp` (the
+- **Where:** local-llm.net fork — `ggml/src/ggml-metal/ggml-metal.cpp` (the
   `keep_alive = 180 s` daemon log line)
 - **Effort:** 1 hour
 - **Why Metal-specific:** Metal's residency sets ensure buffers stay
@@ -80,7 +80,7 @@ Reference numbers — qwen2.5-0.5b Q4_K_M on M1, after Phase A.2 fixes:
   spot may be higher than the CPU-optimised default. Bench `256/512/1024/2048`.
 
 ### T2.3  `MULLAMA_METAL_QUEUE_DEPTH` — multiple Metal command queues
-- **Where:** cognisoc fork — `ggml/src/ggml-metal/ggml-metal.cpp` (where
+- **Where:** local-llm.net fork — `ggml/src/ggml-metal/ggml-metal.cpp` (where
   `MTLCommandQueue` is created at backend init)
 - **Effort:** 2–3 days (needs cross-queue synchronization design)
 - **Why Metal-specific:** Today the Metal backend uses a single
@@ -92,7 +92,7 @@ Reference numbers — qwen2.5-0.5b Q4_K_M on M1, after Phase A.2 fixes:
   better path because it also reduces total compute, not just hide latency.
 
 ### T2.4  Enable Metal4 tensor API on M5+ / A19+
-- **Where:** cognisoc fork — `ggml/src/ggml-metal/ggml-metal.cpp` (the
+- **Where:** local-llm.net fork — `ggml/src/ggml-metal/ggml-metal.cpp` (the
   `ggml_metal_device_init: tensor API disabled for pre-M5 and pre-A19 devices`
   log line)
 - **Effort:** none for M1 (gate it off); 1–2 days to wire runtime detection
@@ -105,7 +105,7 @@ Reference numbers — qwen2.5-0.5b Q4_K_M on M1, after Phase A.2 fixes:
 ## Tier 3 — research-grade, larger investment
 
 ### T3.1  MPSGraph for attention block
-- **Where:** cognisoc fork — wrap llama.cpp's attention forward pass in an
+- **Where:** local-llm.net fork — wrap llama.cpp's attention forward pass in an
   `MPSGraph` operator and dispatch via `MPSGraphExecutable`
 - **Effort:** 1–2 weeks (proof of concept), more to ship
 - **Why Metal-specific:** Apple's `MPSGraph` framework ships highly tuned
@@ -118,7 +118,7 @@ Reference numbers — qwen2.5-0.5b Q4_K_M on M1, after Phase A.2 fixes:
   C lands.
 
 ### T3.2  Persistent `MTLHeap` for KV pool
-- **Where:** cognisoc fork — `ggml-metal.cpp` buffer allocation paths
+- **Where:** local-llm.net fork — `ggml-metal.cpp` buffer allocation paths
 - **Effort:** 3–5 days
 - **Why Metal-specific:** with `n_seq_max=N` (Phase C), KV cache memory
   pressure scales with sessions. Today each layer's K and V tensors are
@@ -128,7 +128,7 @@ Reference numbers — qwen2.5-0.5b Q4_K_M on M1, after Phase A.2 fixes:
   and residency-set efficiency.
 
 ### T3.3  Lazy command buffer commit (decode pipelining)
-- **Where:** cognisoc fork — `ggml-metal.cpp` graph compute path; the
+- **Where:** local-llm.net fork — `ggml-metal.cpp` graph compute path; the
   `ggml_backend_metal_synchronize` callback
 - **Effort:** 3–7 days
 - **Why Metal-specific:** today llama_decode submits a command buffer, then

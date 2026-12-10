@@ -1,6 +1,6 @@
 #!/bin/sh
 # Mullama installer
-# Usage: curl -fsSL https://mullama.cognisoc.com/install.sh | sh
+# Usage: curl -fsSL https://mullama.local-llm.net/install.sh | sh
 #
 # Drop-in Ollama replacement. All-in-one LLM toolkit.
 # https://github.com/local-llm-net/mullama

@@ -22,7 +22,7 @@ Each phase is one shipped change; the bench was re-run after each.
 
 | phase | change (files) | what it fixed | M1 bench delta (long-repo turn 12 wall, single session) |
 |---|---|---|---|
-| 0 | cognisoc/llama.cpp pin restored + Metal `graph_compute` sig fix | build broken on fork; submodule drift | n/a (correctness) |
+| 0 | local-llm-net/llama.cpp pin restored + Metal `graph_compute` sig fix | build broken on fork; submodule drift | n/a (correctness) |
 | A | `n_gpu_layers=-1` macOS default, header shows platform hint | Mac was running on CPU because daemon default was 0 | 1.38 → 1.20 s |
 | A.2 | `-1` translated to `999` before FFI (`src/model.rs::load_with_params`) | Even with `-1` set, llama.cpp interpreted as literal int and put all 24 layers + KV on CPU | 1.20 → **0.81 s** (decode 65 → 1 370 tok/s) |
 | A.3 | `op_offload: true` default (match upstream) | Mullama was suppressing the C default; cost-free everywhere, free win on Mac unified memory | ~wash on 0.5B, free on larger models |
@@ -62,12 +62,12 @@ Conclusion: per-tick decode is ~17× faster than per-tick sample. Per-slot basel
 | Phase-C batched scheduler | **on** | off (opt-in via `MULLAMA_BATCHED=1`) |
 | `MULLAMA_BATCHED_SLOTS` | `16` | `8` |
 
-All other fixes (cognisoc pin, n_gpu_layers sentinel translation, op_offload, hydrator try_acquire, BatchScheduler itself, instrumentation, session-aware seq_id) are **generic** and apply everywhere.
+All other fixes (local-llm.net pin, n_gpu_layers sentinel translation, op_offload, hydrator try_acquire, BatchScheduler itself, instrumentation, session-aware seq_id) are **generic** and apply everywhere.
 
 ## Code laid down this work
 
-### llama.cpp (cognisoc fork — pending commit)
-- `llama.cpp/ggml/src/ggml-metal/ggml-metal.cpp` — `graph_compute` signature now takes `int batch_size`. Working-tree only; needs to land as a commit on `cognisoc/mullama-parity` and the parent's `.gitmodules` SHA bumped.
+### llama.cpp (local-llm.net fork — pending commit)
+- `llama.cpp/ggml/src/ggml-metal/ggml-metal.cpp` — `graph_compute` signature now takes `int batch_size`. Working-tree only; needs to land as a commit on `local-llm-net/mullama-parity` and the parent's `.gitmodules` SHA bumped.
 
 ### Mullama Rust
 | area | files |
@@ -81,7 +81,7 @@ All other fixes (cognisoc pin, n_gpu_layers sentinel translation, op_offload, hy
 | Streaming through batcher | `src/daemon/server/batcher/{mod,slot,scheduler}.rs`, `src/daemon/server/generation/text.rs::generate_text_streaming_batched`, `src/daemon/server/handlers/text.rs` (route) |
 | Session-aware seq_id | `BatchTask.session_id`, `Slot.cached`, `scheduler.assign_to_first_idle` prefix-reuse, `handlers/text.rs` passes session_id |
 | Instrumentation | `BatcherStats` in `batcher/scheduler.rs`, gated by `MULLAMA_BATCHER_DEBUG=1` |
-| Tooling | `bench/check_fork.sh`, `llama.cpp/COGNISOC_PATCHES.md` |
+| Tooling | `bench/check_fork.sh`, the `local-llm-net/llama.cpp` fork pinned by the `llama.cpp/` submodule |
 | Docs | `docs/metal_optimizations.md`, `docs/phase_c_design.md`, `docs/metal_vs_generic.md`, this file |
 
 ## Verified with larger model (llama3.2-3B Q4_K_M)
@@ -113,7 +113,7 @@ sequences) rather than during the 0.5B sweep.
 
 - **CUDA bench**: validate Phase C on Linux+CUDA, decide whether to default-on there too. Currently opt-in via `MULLAMA_BATCHED=1`.
 - **Multi-model verification**: each `LoadedModel` gets its own scheduler; verify N concurrent models don't fight on Metal.
-- **Fork commit push**: the Metal `graph_compute` fix is committed locally on `llama.cpp` branch `mullama-parity-metalfix` (commit `589900a7d`). Needs `git push origin mullama-parity-metalfix:mullama-parity` and a follow-on parent-repo SHA bump. Patch also exported to `/tmp/cognisoc_metal_fix.patch`.
+- **Fork commit push**: the Metal `graph_compute` fix is committed locally on `llama.cpp` branch `mullama-parity-metalfix` (commit `589900a7d`). Needs `git push origin mullama-parity-metalfix:mullama-parity` and a follow-on parent-repo SHA bump. Patch also exported to `/tmp/local-llm.net_metal_fix.patch`.
 - **dev-metal rebase**: bring "metal: per-op source split + parallel compile" from upstream `dev-metal` onto `mullama-parity` (T1.3 from the optimization catalogue) — Metal cold-start improvement.
 - **MPSGraph attention** (T3.1): replace hand-written MSL attention with `MPSGraph`. Research-grade; defer.
 

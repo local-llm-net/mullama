@@ -10,7 +10,7 @@ Idiomatic Go bindings for the Mullama LLM library, built with [cgo](https://pkg.
 ## Installation
 
 ```bash
-go get github.com/cognisoc/mullama
+go get github.com/local-llm-net/mullama
 ```
 
 ### Prerequisites
@@ -48,7 +48,7 @@ import (
     "fmt"
     "log"
 
-    "github.com/cognisoc/mullama"
+    "github.com/local-llm-net/mullama"
 )
 
 func main() {
@@ -621,7 +621,7 @@ import (
     "fmt"
     "log"
 
-    "github.com/cognisoc/mullama"
+    "github.com/local-llm-net/mullama"
 )
 
 func main() {
@@ -661,7 +661,7 @@ import (
     "fmt"
     "log"
 
-    "github.com/cognisoc/mullama"
+    "github.com/local-llm-net/mullama"
 )
 
 func main() {
@@ -699,7 +699,7 @@ import (
     "log"
     "sort"
 
-    "github.com/cognisoc/mullama"
+    "github.com/local-llm-net/mullama"
 )
 
 type SearchResult struct {
@@ -770,7 +770,7 @@ import (
     "log"
     "sync"
 
-    "github.com/cognisoc/mullama"
+    "github.com/local-llm-net/mullama"
 )
 
 func main() {
@@ -898,7 +898,7 @@ import (
     "log"
     "net/http"
 
-    "github.com/cognisoc/mullama"
+    "github.com/local-llm-net/mullama"
 )
 
 var model *mullama.Model

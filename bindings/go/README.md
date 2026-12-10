@@ -1,13 +1,13 @@
 # Mullama for Go — local LLM inference with GGUF models, native llama.cpp performance
 
-[![Go Reference](https://pkg.go.dev/badge/github.com/cognisoc/mullama.svg)](https://pkg.go.dev/github.com/cognisoc/mullama)
-[![Go Report Card](https://goreportcard.com/badge/github.com/cognisoc/mullama)](https://goreportcard.com/report/github.com/cognisoc/mullama)
+[![Go Reference](https://pkg.go.dev/badge/github.com/local-llm-net/mullama.svg)](https://pkg.go.dev/github.com/local-llm-net/mullama)
+[![Go Report Card](https://goreportcard.com/badge/github.com/local-llm-net/mullama)](https://goreportcard.com/report/github.com/local-llm-net/mullama)
 [![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue.svg)](https://github.com/local-llm-net/mullama/blob/main/LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/local-llm-net/mullama/ci.yml?branch=main&label=CI)](https://github.com/local-llm-net/mullama/actions)
 
 ## What is Mullama for Go?
 
-`github.com/cognisoc/mullama` is a Go module that runs local LLMs from GGUF files — Llama 3.2, Qwen 2.5, DeepSeek R1, Mistral, Phi 3, Gemma 2, LLaVA, and any other GGUF model — directly inside your Go process via CGO. It binds to the Mullama FFI library (a Rust core wrapping `llama.cpp`), giving you native llama.cpp throughput with idiomatic Go ergonomics (struct fields, errors, defers) — no Ollama daemon, no HTTP round-trip, no separate Python or Node sidecar.
+`github.com/local-llm-net/mullama` is a Go module that runs local LLMs from GGUF files — Llama 3.2, Qwen 2.5, DeepSeek R1, Mistral, Phi 3, Gemma 2, LLaVA, and any other GGUF model — directly inside your Go process via CGO. It binds to the Mullama FFI library (a Rust core wrapping `llama.cpp`), giving you native llama.cpp throughput with idiomatic Go ergonomics (struct fields, errors, defers) — no Ollama daemon, no HTTP round-trip, no separate Python or Node sidecar.
 
 Use it as the Go-native alternative to shelling out to `ollama` from your service, or when you want to embed an LLM directly in a Go CLI, microservice, or worker without orchestrating a separate inference server.
 
@@ -26,7 +26,7 @@ Use it as the Go-native alternative to shelling out to `ollama` from your servic
 ## Install
 
 ```bash
-go get github.com/cognisoc/mullama
+go get github.com/local-llm-net/mullama
 ```
 
 The Go package uses CGO to load `libmullama_ffi.so` / `.dylib` / `.dll`. Pre-built libraries are attached to every GitHub release as `mullama-ffi-<version>-<target-triple>.tar.gz` — download the one for your platform and either install it at a standard location or point `CGO_LDFLAGS` at it. The release `tar.gz` also contains the C header (`mullama.h`) the cgo bindings expect.
@@ -40,7 +40,7 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/cognisoc/mullama"
+	"github.com/local-llm-net/mullama"
 )
 
 func main() {
@@ -247,11 +247,11 @@ Yes. The Go bindings load `libmullama_ffi` via CGO. Set `CGO_ENABLED=1` when bui
 
 ### How does Mullama compare to `langchaingo`?
 
-Different layers. `langchaingo` is an orchestration framework (chains, agents, retrievers). Mullama is the inference engine that backs those chains. You can plug Mullama into `langchaingo` as the LLM and embedding provider — see [the LangChain Go recipe](https://docs.cognisoc.com/mullama/integrations/langchaingo/).
+Different layers. `langchaingo` is an orchestration framework (chains, agents, retrievers). Mullama is the inference engine that backs those chains. You can plug Mullama into `langchaingo` as the LLM and embedding provider — see [the LangChain Go recipe](https://docs.local-llm.net/mullama/integrations/langchaingo/).
 
 ### How do I deploy a Mullama Go service in a Docker container?
 
-Use the official CPU base image (`ghcr.io/cognisoc/mullama:<version>`) as a multi-stage builder for the FFI library, then copy `libmullama_ffi.so` into your Go runtime stage. See the [Docker recipe](https://docs.cognisoc.com/mullama/deployment/docker-go/).
+Use the official CPU base image (`ghcr.io/local-llm-net/mullama:<version>`) as a multi-stage builder for the FFI library, then copy `libmullama_ffi.so` into your Go runtime stage. See the [Docker recipe](https://docs.local-llm.net/mullama/deployment/docker-go/).
 
 ### Can I cross-compile a Mullama Go binary?
 
@@ -271,7 +271,7 @@ Cross-compilation with CGO is awkward. The supported pattern is: build on the ta
 
 ## Documentation
 
-Full Go docs at **[docs.cognisoc.com/mullama/bindings/go](https://docs.cognisoc.com/mullama/bindings/go/)**.
+Full Go docs at **[docs.local-llm.net/mullama/bindings/go](https://docs.local-llm.net/mullama/bindings/go/)**.
 
 ## Development
 
@@ -291,7 +291,7 @@ MULLAMA_TEST_MODEL=/path/to/model.gguf go test -v
 ```bash
 git tag v0.3.1
 git push origin v0.3.1
-GOPROXY=https://proxy.golang.org go list -m github.com/cognisoc/mullama@v0.3.1
+GOPROXY=https://proxy.golang.org go list -m github.com/local-llm-net/mullama@v0.3.1
 ```
 
 ## License
@@ -300,17 +300,17 @@ MIT
 
 ---
 
-## Part of the Cognisoc stack
+## Part of the local-llm.net stack
 
-**[Cognisoc](https://www.cognisoc.com)** builds open-source LLM inference for every language and every device — *LLM inference, everywhere.* This project is one of six:
+**[local-llm.net](https://www.local-llm.net)** builds open-source LLM inference for every language and every device — *LLM inference, everywhere.* This project is one of six:
 
 | Project | Language | What it does |
 |---|---|---|
 | mullama **(this project)** | Python · Node · Go · PHP · Rust · C | Local LLM runtime & server, drop-in Ollama alternative |
-| [unillm](https://github.com/cognisoc/unillm) | Rust | Modular inference runtime, 47 architectures |
-| [llamafu](https://github.com/cognisoc/llamafu) | Dart / Flutter | On-device inference for mobile apps |
-| [llmdot](https://github.com/cognisoc/llmdot) | C# / .NET | Local GGUF inference for the .NET ecosystem |
-| [cllm](https://github.com/cognisoc/cllm) | C | Bare-metal unikernel — boots straight into inference |
-| [zigllm](https://github.com/cognisoc/zigllm) | Zig | Learn LLMs by building one, from tensors to text |
+| [unillm](https://github.com/local-llm-net/unillm) | Rust | Modular inference runtime, 47 architectures |
+| [llamafu](https://github.com/local-llm-net/llamafu) | Dart / Flutter | On-device inference for mobile apps |
+| [llmdot](https://github.com/local-llm-net/llmdot) | C# / .NET | Local GGUF inference for the .NET ecosystem |
+| [cllm](https://github.com/local-llm-net/cllm) | C | Bare-metal unikernel — boots straight into inference |
+| [zigllm](https://github.com/local-llm-net/zigllm) | Zig | Learn LLMs by building one, from tensors to text |
 
-🌐 [cognisoc.com](https://www.cognisoc.com) · 📚 [docs.cognisoc.com](https://docs.cognisoc.com) · 🐙 [github.com/cognisoc](https://github.com/cognisoc)
+🌐 [www.local-llm.net](https://www.local-llm.net) · 📚 [docs.local-llm.net](https://docs.local-llm.net) · 🐙 [github.com/local-llm.net](https://github.com/local-llm.net)

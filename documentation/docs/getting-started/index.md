@@ -117,7 +117,7 @@ Get up and running with Mullama in under 5 minutes. Choose the path that matches
 === "Go"
 
     ```bash
-    go get github.com/cognisoc/mullama
+    go get github.com/local-llm-net/mullama
     ```
 
     ```go title="main.go"
@@ -125,7 +125,7 @@ Get up and running with Mullama in under 5 minutes. Choose the path that matches
 
     import (
         "fmt"
-        "github.com/cognisoc/mullama"
+        "github.com/local-llm-net/mullama"
     )
 
     func main() {

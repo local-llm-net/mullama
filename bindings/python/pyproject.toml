@@ -10,7 +10,7 @@ readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.8"
 authors = [
-    { name = "Cognisoc", email = "support@cognisoc.com" }
+    { name = "local-llm.net", email = "support@www.local-llm.net" }
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -46,8 +46,8 @@ dev = [
 mullama = "mullama._cli:main"
 
 [project.urls]
-Homepage = "https://mullama.cognisoc.com"
-Documentation = "https://docs.cognisoc.com/mullama"
+Homepage = "https://mullama.local-llm.net"
+Documentation = "https://docs.local-llm.net/mullama"
 Repository = "https://github.com/local-llm-net/mullama"
 Issues = "https://github.com/local-llm-net/mullama/issues"
 

@@ -7,13 +7,13 @@ This guide will help you get up and running with Mullama quickly.
 **One-liner (Linux/macOS):**
 
 ```bash
-curl -fsSL https://mullama.cognisoc.com/install.sh | sh
+curl -fsSL https://mullama.local-llm.net/install.sh | sh
 ```
 
 **Windows (PowerShell):**
 
 ```powershell
-iwr -useb https://mullama.cognisoc.com/install.ps1 | iex
+iwr -useb https://mullama.local-llm.net/install.ps1 | iex
 ```
 
 **Then run your first model:**
@@ -491,7 +491,7 @@ async fn load_from_config() -> Result<AsyncModel, MullamaError> {
 
 ### Beginner
 1. **Try the examples**: Run `cargo run --example simple --features async`
-2. **Read the API docs**: Check out [docs.cognisoc.com/mullama](https://docs.cognisoc.com/mullama)
+2. **Read the API docs**: Check out [docs.local-llm.net/mullama](https://docs.local-llm.net/mullama)
 3. **Join the community**: Visit our [Discord](https://discord.gg/mullama)
 
 ### Intermediate
@@ -506,7 +506,7 @@ async fn load_from_config() -> Result<AsyncModel, MullamaError> {
 
 ### Learning Resources
 
-- 📚 **[API Documentation](https://docs.cognisoc.com/mullama)** - Complete API reference
+- 📚 **[API Documentation](https://docs.local-llm.net/mullama)** - Complete API reference
 - 🎯 **[Examples Directory](../examples/)** - Practical code examples
 - 📖 **[Integration Guide](./FEATURES.md)** - Detailed feature documentation
 - 💬 **[Community Discord](https://discord.gg/mullama)** - Get help and share projects

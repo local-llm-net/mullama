@@ -10,7 +10,7 @@ description: Drop-in Ollama replacement with native Node.js, Python, Go, PHP, an
 Mullama is a local LLM server and library that works just like Ollama -- same CLI commands, same Modelfile syntax -- but with native bindings for **Python, Node.js, Go, PHP, Rust, and C/C++**.
 
 ```bash
-curl -fsSL https://mullama.cognisoc.com/install.sh | sh
+curl -fsSL https://mullama.local-llm.net/install.sh | sh
 mullama run llama3.2:1b "Hello!"
 ```
 

@@ -83,7 +83,7 @@ Install Mullama for your language or as a standalone CLI/daemon. Pre-built binar
 === "Go"
 
     ```bash
-    go get github.com/cognisoc/mullama
+    go get github.com/local-llm-net/mullama
     ```
 
     !!! note "CGo Required"
@@ -341,7 +341,7 @@ Confirm that Mullama is correctly installed for your language.
 
     import (
         "fmt"
-        "github.com/cognisoc/mullama"
+        "github.com/local-llm-net/mullama"
     )
 
     func main() {

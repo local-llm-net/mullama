@@ -248,7 +248,7 @@ max_devices() -> int
 
 ### Is Mullama production ready?
 
-Yes. The 0.3.x line is used in production at multiple organisations. Memory safety is enforced by the Rust core; the public Python API never exposes raw pointers, and `Model` / `Context` clean up on garbage collection. See [`docs/PRODUCTION.md`](https://docs.cognisoc.com/mullama/deployment/production/) for tuning guidance.
+Yes. The 0.3.x line is used in production at multiple organisations. Memory safety is enforced by the Rust core; the public Python API never exposes raw pointers, and `Model` / `Context` clean up on garbage collection. See [`docs/PRODUCTION.md`](https://docs.local-llm.net/mullama/deployment/production/) for tuning guidance.
 
 ### How does `mullama` compare to `llama-cpp-python`?
 
@@ -264,7 +264,7 @@ The synchronous API is the default and runs in a single GIL-released call (the R
 
 ### Can I use Mullama with LangChain or LlamaIndex?
 
-Yes, via two routes: (1) run `mullama serve` and point `ChatOpenAI` / `OpenAILike` at `http://localhost:11434/v1` — the OpenAI-compatible HTTP API works as a drop-in; (2) wrap the in-process `Context` in a custom LLM/Embeddings class — see [the integration guide](https://docs.cognisoc.com/mullama/integrations/langchain/).
+Yes, via two routes: (1) run `mullama serve` and point `ChatOpenAI` / `OpenAILike` at `http://localhost:11434/v1` — the OpenAI-compatible HTTP API works as a drop-in; (2) wrap the in-process `Context` in a custom LLM/Embeddings class — see [the integration guide](https://docs.local-llm.net/mullama/integrations/langchain/).
 
 ### Does it work on Apple Silicon?
 
@@ -282,13 +282,13 @@ The wheel is roughly 30–60 MB depending on platform (it bundles `libllama.so` 
 
 - [Rust core (`mullama` on crates.io)](https://crates.io/crates/mullama)
 - [Node.js / TypeScript (`mullama` on npm)](https://www.npmjs.com/package/mullama) · [README](../node/README.md)
-- [Go (`github.com/cognisoc/mullama` on pkg.go.dev)](https://pkg.go.dev/github.com/cognisoc/mullama) · [README](../go/README.md)
+- [Go (`github.com/local-llm-net/mullama` on pkg.go.dev)](https://pkg.go.dev/github.com/local-llm-net/mullama) · [README](../go/README.md)
 - [PHP (`mullama/mullama` on Packagist)](https://packagist.org/packages/mullama/mullama) · [README](../php/README.md)
 - [C/C++ (FFI library)](../ffi/README.md)
 
 ## Documentation
 
-Full Python docs at **[docs.cognisoc.com/mullama/bindings/python](https://docs.cognisoc.com/mullama/bindings/python/)**.
+Full Python docs at **[docs.local-llm.net/mullama/bindings/python](https://docs.local-llm.net/mullama/bindings/python/)**.
 
 ## Development
 
@@ -306,17 +306,17 @@ MIT
 
 ---
 
-## Part of the Cognisoc stack
+## Part of the local-llm.net stack
 
-**[Cognisoc](https://www.cognisoc.com)** builds open-source LLM inference for every language and every device — *LLM inference, everywhere.* This project is one of six:
+**[local-llm.net](https://www.local-llm.net)** builds open-source LLM inference for every language and every device — *LLM inference, everywhere.* This project is one of six:
 
 | Project | Language | What it does |
 |---|---|---|
 | mullama **(this project)** | Python · Node · Go · PHP · Rust · C | Local LLM runtime & server, drop-in Ollama alternative |
-| [unillm](https://github.com/cognisoc/unillm) | Rust | Modular inference runtime, 47 architectures |
-| [llamafu](https://github.com/cognisoc/llamafu) | Dart / Flutter | On-device inference for mobile apps |
-| [llmdot](https://github.com/cognisoc/llmdot) | C# / .NET | Local GGUF inference for the .NET ecosystem |
-| [cllm](https://github.com/cognisoc/cllm) | C | Bare-metal unikernel — boots straight into inference |
-| [zigllm](https://github.com/cognisoc/zigllm) | Zig | Learn LLMs by building one, from tensors to text |
+| [unillm](https://github.com/local-llm-net/unillm) | Rust | Modular inference runtime, 47 architectures |
+| [llamafu](https://github.com/local-llm-net/llamafu) | Dart / Flutter | On-device inference for mobile apps |
+| [llmdot](https://github.com/local-llm-net/llmdot) | C# / .NET | Local GGUF inference for the .NET ecosystem |
+| [cllm](https://github.com/local-llm-net/cllm) | C | Bare-metal unikernel — boots straight into inference |
+| [zigllm](https://github.com/local-llm-net/zigllm) | Zig | Learn LLMs by building one, from tensors to text |
 
-🌐 [cognisoc.com](https://www.cognisoc.com) · 📚 [docs.cognisoc.com](https://docs.cognisoc.com) · 🐙 [github.com/cognisoc](https://github.com/cognisoc)
+🌐 [www.local-llm.net](https://www.local-llm.net) · 📚 [docs.local-llm.net](https://docs.local-llm.net) · 🐙 [github.com/local-llm.net](https://github.com/local-llm.net)

@@ -132,7 +132,7 @@ $this->app->singleton(\Mullama\Model::class, function () {
 
 A `Context` is cheap to create per request; the heavy lifting is in `Model::load()`, which you do once.
 
-See the [Laravel recipe](https://docs.cognisoc.com/mullama/recipes/laravel/) for a full chat-endpoint walkthrough.
+See the [Laravel recipe](https://docs.local-llm.net/mullama/recipes/laravel/) for a full chat-endpoint walkthrough.
 
 ## Supported models
 
@@ -274,12 +274,12 @@ Yes — point `MULLAMA_LIB_PATH` at the CUDA variant of the FFI library (`mullam
 - [Rust core (`mullama` on crates.io)](https://crates.io/crates/mullama)
 - [Python (`mullama` on PyPI)](https://pypi.org/project/mullama/) · [README](../python/README.md)
 - [Node.js / TypeScript (`mullama` on npm)](https://www.npmjs.com/package/mullama) · [README](../node/README.md)
-- [Go (`github.com/cognisoc/mullama` on pkg.go.dev)](https://pkg.go.dev/github.com/cognisoc/mullama) · [README](../go/README.md)
+- [Go (`github.com/local-llm-net/mullama` on pkg.go.dev)](https://pkg.go.dev/github.com/local-llm-net/mullama) · [README](../go/README.md)
 - [C/C++ (FFI library)](../ffi/README.md)
 
 ## Documentation
 
-Full PHP docs at **[docs.cognisoc.com/mullama/bindings/php](https://docs.cognisoc.com/mullama/bindings/php/)**.
+Full PHP docs at **[docs.local-llm.net/mullama/bindings/php](https://docs.local-llm.net/mullama/bindings/php/)**.
 
 ## Building the FFI library
 
@@ -302,17 +302,17 @@ MIT
 
 ---
 
-## Part of the Cognisoc stack
+## Part of the local-llm.net stack
 
-**[Cognisoc](https://www.cognisoc.com)** builds open-source LLM inference for every language and every device — *LLM inference, everywhere.* This project is one of six:
+**[local-llm.net](https://www.local-llm.net)** builds open-source LLM inference for every language and every device — *LLM inference, everywhere.* This project is one of six:
 
 | Project | Language | What it does |
 |---|---|---|
 | mullama **(this project)** | Python · Node · Go · PHP · Rust · C | Local LLM runtime & server, drop-in Ollama alternative |
-| [unillm](https://github.com/cognisoc/unillm) | Rust | Modular inference runtime, 47 architectures |
-| [llamafu](https://github.com/cognisoc/llamafu) | Dart / Flutter | On-device inference for mobile apps |
-| [llmdot](https://github.com/cognisoc/llmdot) | C# / .NET | Local GGUF inference for the .NET ecosystem |
-| [cllm](https://github.com/cognisoc/cllm) | C | Bare-metal unikernel — boots straight into inference |
-| [zigllm](https://github.com/cognisoc/zigllm) | Zig | Learn LLMs by building one, from tensors to text |
+| [unillm](https://github.com/local-llm-net/unillm) | Rust | Modular inference runtime, 47 architectures |
+| [llamafu](https://github.com/local-llm-net/llamafu) | Dart / Flutter | On-device inference for mobile apps |
+| [llmdot](https://github.com/local-llm-net/llmdot) | C# / .NET | Local GGUF inference for the .NET ecosystem |
+| [cllm](https://github.com/local-llm-net/cllm) | C | Bare-metal unikernel — boots straight into inference |
+| [zigllm](https://github.com/local-llm-net/zigllm) | Zig | Learn LLMs by building one, from tensors to text |
 
-🌐 [cognisoc.com](https://www.cognisoc.com) · 📚 [docs.cognisoc.com](https://docs.cognisoc.com) · 🐙 [github.com/cognisoc](https://github.com/cognisoc)
+🌐 [www.local-llm.net](https://www.local-llm.net) · 📚 [docs.local-llm.net](https://docs.local-llm.net) · 🐙 [github.com/local-llm.net](https://github.com/local-llm.net)

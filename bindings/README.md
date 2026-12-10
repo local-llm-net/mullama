@@ -10,7 +10,7 @@ This directory contains the language bindings for the Mullama LLM library. All b
 | **C / C++** | [`ffi/`](./ffi) | [`mullama-ffi` on crates.io](https://crates.io/crates/mullama-ffi) + `mullama.h` | Stable |
 | **Python** | [`python/`](./python) | [`mullama` on PyPI](https://pypi.org/project/mullama/) | Stable |
 | **Node.js / TypeScript** | [`node/`](./node) | [`mullama` on npm](https://www.npmjs.com/package/mullama) | Stable |
-| **Go** | [`go/`](./go) | [`github.com/cognisoc/mullama` on pkg.go.dev](https://pkg.go.dev/github.com/cognisoc/mullama) | Stable |
+| **Go** | [`go/`](./go) | [`github.com/local-llm-net/mullama` on pkg.go.dev](https://pkg.go.dev/github.com/local-llm-net/mullama) | Stable |
 | **PHP** | [`php/`](./php) | [`mullama/mullama` on Packagist](https://packagist.org/packages/mullama/mullama) | Beta |
 
 ## Pick the right binding
@@ -22,7 +22,7 @@ Rust app                  mullama (crates.io)        — direct, no FFI hop
 Python app / Jupyter      mullama (PyPI)             — PyO3, in-process
 Node.js / TS / Electron   mullama (npm)              — napi-rs, in-process
 Bun / Deno                mullama (npm)              — works via Node-API shim
-Go service / CLI          github.com/cognisoc/mullama — CGO + FFI library
+Go service / CLI          github.com/local-llm-net/mullama — CGO + FFI library
 PHP / Laravel / Symfony   mullama/mullama (Packagist) — PHP FFI extension
 C / C++ / new binding     mullama-ffi (crates.io) + mullama.h
 Mobile (Android/iOS)      mullama-ffi static library — bundled with JNI / Swift
@@ -120,7 +120,7 @@ Two GitHub Actions workflows cover everything:
 - **`.github/workflows/ci.yml`** — runs on every push to `main` and every PR. Tests the core crate, runs clippy + fmt, smoke-builds each binding against the FFI library, builds the daemon with the embedded Web UI, and smoke-builds the CPU Docker image.
 - **`.github/workflows/release.yml`** — triggered by a `v*` tag (or `workflow_dispatch` with `dry_run=true`). Builds the CLI binary, FFI library, Python wheels, and Node native modules for every supported target; pushes multi-arch Docker images to GHCR (CPU + CUDA); publishes to crates.io / PyPI / npm via OIDC trusted publishing; and creates the GitHub Release with cargo-dist / Homebrew-friendly artifact names.
 
-See [the release docs](https://docs.cognisoc.com/mullama/contributing/releasing/) for the tagging convention and the one-time trusted-publisher setup.
+See [the release docs](https://docs.local-llm.net/mullama/contributing/releasing/) for the tagging convention and the one-time trusted-publisher setup.
 
 ## Contributing a new binding
 
@@ -137,17 +137,17 @@ MIT
 
 ---
 
-## Part of the Cognisoc stack
+## Part of the local-llm.net stack
 
-**[Cognisoc](https://www.cognisoc.com)** builds open-source LLM inference for every language and every device — *LLM inference, everywhere.* This project is one of six:
+**[local-llm.net](https://www.local-llm.net)** builds open-source LLM inference for every language and every device — *LLM inference, everywhere.* This project is one of six:
 
 | Project | Language | What it does |
 |---|---|---|
 | mullama **(this project)** | Python · Node · Go · PHP · Rust · C | Local LLM runtime & server, drop-in Ollama alternative |
-| [unillm](https://github.com/cognisoc/unillm) | Rust | Modular inference runtime, 47 architectures |
-| [llamafu](https://github.com/cognisoc/llamafu) | Dart / Flutter | On-device inference for mobile apps |
-| [llmdot](https://github.com/cognisoc/llmdot) | C# / .NET | Local GGUF inference for the .NET ecosystem |
-| [cllm](https://github.com/cognisoc/cllm) | C | Bare-metal unikernel — boots straight into inference |
-| [zigllm](https://github.com/cognisoc/zigllm) | Zig | Learn LLMs by building one, from tensors to text |
+| [unillm](https://github.com/local-llm-net/unillm) | Rust | Modular inference runtime, 47 architectures |
+| [llamafu](https://github.com/local-llm-net/llamafu) | Dart / Flutter | On-device inference for mobile apps |
+| [llmdot](https://github.com/local-llm-net/llmdot) | C# / .NET | Local GGUF inference for the .NET ecosystem |
+| [cllm](https://github.com/local-llm-net/cllm) | C | Bare-metal unikernel — boots straight into inference |
+| [zigllm](https://github.com/local-llm-net/zigllm) | Zig | Learn LLMs by building one, from tensors to text |
 
-🌐 [cognisoc.com](https://www.cognisoc.com) · 📚 [docs.cognisoc.com](https://docs.cognisoc.com) · 🐙 [github.com/cognisoc](https://github.com/cognisoc)
+🌐 [www.local-llm.net](https://www.local-llm.net) · 📚 [docs.local-llm.net](https://docs.local-llm.net) · 🐙 [github.com/local-llm.net](https://github.com/local-llm.net)

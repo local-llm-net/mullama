@@ -29,7 +29,7 @@ These either ride on existing llama.cpp portability or were measured to be neutr
 | Phase A.2: translate `n_gpu_layers=-1` → `999` | `src/model.rs::load_with_params` | C convention is large positive int; we used `-1` as the "all" sentinel and llama.cpp silently sent everything to CPU. |
 | Phase A.3: `op_offload: true` default | `src/context.rs::ContextParams::default()` | Match upstream llama.cpp default; cost-free everywhere (unified memory makes the "copy" free on Mac; on CUDA op_offload was always the better default). |
 | Phase B.2: hydrator `try_acquire_at` | `src/daemon/server/hydrator.rs` | Non-blocking slot acquire prevents the hydrator from stealing a slot held by a live request, eliminating `state_read_meta` spam under load. |
-| Phase 0: cognisoc fork pin restored | `.gitmodules`, `bench/check_fork.sh` | All llama.cpp work lives on `cognisoc/mullama-parity`. Drift guard prevents accidental upstream-revert. |
+| Phase 0: local-llm.net fork pin restored | `.gitmodules`, `bench/check_fork.sh` | All llama.cpp work lives on `local-llm-net/mullama-parity`. Drift guard prevents accidental upstream-revert. |
 | Phase 0: Metal `graph_compute` signature fix | `llama.cpp/ggml/src/ggml-metal/ggml-metal.cpp` (pending fork commit) | The Ollama-0.24.0 alignment patch added a 3rd int arg to the interface but didn't update Metal. Macs couldn't build until this was patched. |
 | Phase C: BatchScheduler | `src/daemon/server/batcher/` | Single-context, `n_seq_max>1`, continuous batching. The architectural fix; works on any backend, but matters most on Metal where parallel decode is otherwise serialized. |
 | Phase C: per-tick instrumentation | `BatcherStats` in `scheduler.rs` | `MULLAMA_BATCHER_DEBUG=1` emits tick-level decode_ms / sample_ms / overhead_ms. Findings drive future tuning anywhere. |
@@ -75,7 +75,7 @@ Q4_K_M, against ollama 0.30.10:
 |---|---:|---:|---:|---:|---:|
 | ollama 0.30.10 | 1.07 s | 9.5 s | 81 | 1.34× | 2.78× |
 | mullama pre-fix (upstream, pool=2, hyd active) | 1.38 s | 1 814 s | 0.4 | 0.01× | 575× |
-| mullama Phase A (cognisoc, gpu=-1, pool=2) | 1.20 s | timeout >600s/req | n/a | n/a | n/a |
+| mullama Phase A (local-llm.net, gpu=-1, pool=2) | 1.20 s | timeout >600s/req | n/a | n/a | n/a |
 | mullama Phase A.2 (Metal KV) | 0.81 s | 10.2 s | 75 | 1.0× | 3.7× |
 | **mullama Phase C (default-on, 16 slots, 4 sessions)** | 0.82 s | **5.13 s** | **150** | **2.02×** | **1.98×** |
 | **mullama Phase C (16 sessions)** | 0.82 s | **12.2 s** | **252** | **3.37×** | **4.36×** |

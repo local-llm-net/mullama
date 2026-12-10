@@ -3,16 +3,16 @@
     "description": "High-performance PHP bindings for the Mullama LLM library - local inference with GGUF models",
     "type": "library",
     "license": "MIT",
-    "homepage": "https://mullama.cognisoc.com",
+    "homepage": "https://mullama.local-llm.net",
     "support": {
         "issues": "https://github.com/local-llm-net/mullama/issues",
         "source": "https://github.com/local-llm-net/mullama/tree/main/bindings/php",
-        "docs": "https://docs.cognisoc.com/mullama/bindings/php/"
+        "docs": "https://docs.local-llm.net/mullama/bindings/php/"
     },
     "authors": [
         {
-            "name": "Cognisoc",
-            "email": "support@cognisoc.com"
+            "name": "local-llm.net",
+            "email": "support@www.local-llm.net"
         }
     ],
     "require": {

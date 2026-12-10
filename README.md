@@ -4,10 +4,10 @@
 [![PyPI](https://img.shields.io/pypi/v/mullama)](https://pypi.org/project/mullama/)
 [![npm](https://img.shields.io/npm/v/mullama)](https://www.npmjs.com/package/mullama)
 [![CI](https://img.shields.io/github/actions/workflow/status/local-llm-net/mullama/ci.yml?branch=main&label=CI)](https://github.com/local-llm-net/mullama/actions)
-[![Documentation](https://img.shields.io/badge/docs-cognisoc.com-blue)](https://docs.cognisoc.com/mullama/)
+[![Documentation](https://img.shields.io/badge/docs-www.local-llm.net-blue)](https://docs.local-llm.net/mullama/)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**[Website](https://mullama.cognisoc.com)** · **[Docs](https://docs.cognisoc.com/mullama/)** · **[GitHub](https://github.com/local-llm-net/mullama)**
+**[Website](https://mullama.local-llm.net)** · **[Docs](https://docs.local-llm.net/mullama/)** · **[GitHub](https://github.com/local-llm-net/mullama)**
 
 ## What is Mullama?
 
@@ -19,18 +19,18 @@ If you want to run a local LLM in your stack without an Ollama daemon, without s
 
 ```bash
 # One-liner (Linux/macOS)
-curl -fsSL https://mullama.cognisoc.com/install.sh | sh
+curl -fsSL https://mullama.local-llm.net/install.sh | sh
 
 # Windows (PowerShell)
-iwr -useb https://mullama.cognisoc.com/install.ps1 | iex
+iwr -useb https://mullama.local-llm.net/install.ps1 | iex
 
 # Or via your language's package manager
 cargo add mullama                       # Rust
 pip install mullama                     # Python
 npm install mullama                     # Node.js / TypeScript
-go get github.com/cognisoc/mullama      # Go
+go get github.com/local-llm-net/mullama      # Go
 composer require mullama/mullama        # PHP
-docker pull ghcr.io/cognisoc/mullama    # Docker
+docker pull ghcr.io/local-llm-net/mullama    # Docker
 ```
 
 ## Quick start (CLI)
@@ -84,7 +84,7 @@ console.log(ctx.generate("Hello, AI!"));
 **Go:**
 
 ```go
-import "github.com/cognisoc/mullama"
+import "github.com/local-llm-net/mullama"
 model, _ := mullama.LoadModel("llama3.2-1b.gguf", &mullama.ModelParams{NGpuLayers: 32})
 ctx, _ := mullama.NewContext(model, &mullama.ContextParams{NCtx: 4096})
 response, _ := ctx.Generate("Hello, AI!", 256, nil)
@@ -144,7 +144,7 @@ Anything else in GGUF format works via `hf:owner/repo` (e.g. `hf:bartowski/Llama
 | GPU backends | 7 | 4 | 7 | 4 | CUDA |
 | Multimodal (vision + audio) | ✓ | partial | ✓ | partial | ✗ |
 
-[Full comparison](https://docs.cognisoc.com/mullama/comparison/vs-ollama/) · [Migration guide from Ollama](https://docs.cognisoc.com/mullama/comparison/migration-from-ollama/)
+[Full comparison](https://docs.local-llm.net/mullama/comparison/vs-ollama/) · [Migration guide from Ollama](https://docs.local-llm.net/mullama/comparison/migration-from-ollama/)
 
 ## What you can build
 
@@ -158,7 +158,7 @@ Anything else in GGUF format works via `hf:owner/repo` (e.g. `hf:bartowski/Llama
 
 ## GPU acceleration
 
-Set the environment variable for your hardware before building (details in [BUILDING.md](./BUILDING.md#gpu-backends)), or use the pre-built CUDA Docker image (`ghcr.io/cognisoc/mullama:<version>-cuda`):
+Set the environment variable for your hardware before building (details in [BUILDING.md](./BUILDING.md#gpu-backends)), or use the pre-built CUDA Docker image (`ghcr.io/local-llm-net/mullama:<version>-cuda`):
 
 | Backend | Env var | Hardware |
 |---|---|---|
@@ -190,7 +190,7 @@ Yes. Point any OpenAI-compatible client at `http://localhost:11434/v1`. LangChai
 
 ### Does Mullama support function calling / tool use?
 
-Yes for OpenAI-style `tools` in the chat completion API, and for grammar-constrained JSON output via the underlying `llama.cpp` grammar feature. See the [tool calling guide](https://docs.cognisoc.com/mullama/api/tool-calling/).
+Yes for OpenAI-style `tools` in the chat completion API, and for grammar-constrained JSON output via the underlying `llama.cpp` grammar feature. See the [tool calling guide](https://docs.local-llm.net/mullama/api/tool-calling/).
 
 ### What's the license?
 
@@ -202,7 +202,7 @@ MIT. Pure permissive — use it in commercial products without restriction.
 
 ## Documentation
 
-Full documentation: **[docs.cognisoc.com/mullama](https://docs.cognisoc.com/mullama/)**.
+Full documentation: **[docs.local-llm.net/mullama](https://docs.local-llm.net/mullama/)**.
 
 Topics: installation, library usage per language, daemon configuration, API reference (OpenAI, Anthropic, Ollama-compatible), Modelfile format, GPU configuration, multimodal pipeline, streaming audio, embeddings, RAG patterns, deployment recipes (Docker, Kubernetes, systemd, launchd).
 
@@ -226,17 +226,17 @@ MIT — see [LICENSE](LICENSE).
 
 ---
 
-## Part of the Cognisoc stack
+## Part of the local-llm.net stack
 
-**[Cognisoc](https://www.cognisoc.com)** builds open-source LLM inference for every language and every device — *LLM inference, everywhere.* This project is one of six:
+**[local-llm.net](https://www.local-llm.net)** builds open-source LLM inference for every language and every device — *LLM inference, everywhere.* This project is one of six:
 
 | Project | Language | What it does |
 |---|---|---|
 | mullama **(this project)** | Python · Node · Go · PHP · Rust · C | Local LLM runtime & server, drop-in Ollama alternative |
-| [unillm](https://github.com/cognisoc/unillm) | Rust | Modular inference runtime, 47 architectures |
-| [llamafu](https://github.com/cognisoc/llamafu) | Dart / Flutter | On-device inference for mobile apps |
-| [llmdot](https://github.com/cognisoc/llmdot) | C# / .NET | Local GGUF inference for the .NET ecosystem |
-| [cllm](https://github.com/cognisoc/cllm) | C | Bare-metal unikernel — boots straight into inference |
-| [zigllm](https://github.com/cognisoc/zigllm) | Zig | Learn LLMs by building one, from tensors to text |
+| [unillm](https://github.com/local-llm-net/unillm) | Rust | Modular inference runtime, 47 architectures |
+| [llamafu](https://github.com/local-llm-net/llamafu) | Dart / Flutter | On-device inference for mobile apps |
+| [llmdot](https://github.com/local-llm-net/llmdot) | C# / .NET | Local GGUF inference for the .NET ecosystem |
+| [cllm](https://github.com/local-llm-net/cllm) | C | Bare-metal unikernel — boots straight into inference |
+| [zigllm](https://github.com/local-llm-net/zigllm) | Zig | Learn LLMs by building one, from tensors to text |
 
-🌐 [cognisoc.com](https://www.cognisoc.com) · 📚 [docs.cognisoc.com](https://docs.cognisoc.com) · 🐙 [github.com/cognisoc](https://github.com/cognisoc)
+🌐 [www.local-llm.net](https://www.local-llm.net) · 📚 [docs.local-llm.net](https://docs.local-llm.net) · 🐙 [github.com/local-llm.net](https://github.com/local-llm.net)

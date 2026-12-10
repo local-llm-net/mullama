@@ -62,9 +62,9 @@
     "native",
     "napi"
   ],
-  "author": "Cognisoc <support@cognisoc.com>",
+  "author": "local-llm.net <support@www.local-llm.net>",
   "license": "MIT",
-  "homepage": "https://docs.cognisoc.com/mullama/bindings/nodejs/",
+  "homepage": "https://docs.local-llm.net/mullama/bindings/nodejs/",
   "bugs": {
     "url": "https://github.com/local-llm-net/mullama/issues"
   },

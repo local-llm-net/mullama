@@ -18,7 +18,7 @@ Create `/etc/systemd/system/mullama.service`:
 ```ini
 [Unit]
 Description=Mullama LLM Inference Daemon
-Documentation=https://docs.mullama.cognisoc.com/daemon/
+Documentation=https://docs.mullama.local-llm.net/daemon/
 After=network.target
 Wants=network-online.target
 

@@ -29,4 +29,4 @@ if [[ "$pinned" != "$actual" ]]; then
   exit 1
 fi
 
-echo "ok: llama.cpp at cognisoc fork, pinned commit $actual"
+echo "ok: llama.cpp at local-llm.net fork, pinned commit $actual"

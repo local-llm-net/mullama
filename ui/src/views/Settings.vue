@@ -232,7 +232,7 @@ const resetSettings = () => {
           GitHub
         </a>
         <a
-          href="https://docs.cognisoc.com/mullama"
+          href="https://docs.local-llm.net/mullama"
           target="_blank"
           class="text-primary-600 hover:text-primary-700 dark:text-primary-400"
         >

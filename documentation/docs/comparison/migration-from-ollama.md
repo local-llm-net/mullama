@@ -546,7 +546,7 @@ mullama pull llama3.2:1b
 
     import (
         "fmt"
-        "github.com/cognisoc/mullama"
+        "github.com/local-llm-net/mullama"
     )
 
     func main() {
