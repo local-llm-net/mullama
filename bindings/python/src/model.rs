@@ -120,8 +120,8 @@ impl PyModel {
     }
 
     fn metadata(&self) -> PyResult<Py<PyDict>> {
-        Python::with_gil(|py| {
-            let dict = PyDict::new_bound(py);
+        Python::attach(|py| {
+            let dict = PyDict::new(py);
             for (key, value) in self.inner.metadata() {
                 dict.set_item(key, value)?;
             }
