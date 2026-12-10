@@ -22,7 +22,7 @@ libc = "0.2"
 num_cpus = "1.0"
 
 [build-dependencies]
-cbindgen = "0.26"
+cbindgen = "0.29"
 
 [features]
 default = []

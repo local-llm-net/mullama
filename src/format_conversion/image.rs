@@ -10,7 +10,7 @@ use std::{
 use tokio::sync::Semaphore;
 
 #[cfg(feature = "format-conversion")]
-use image::{DynamicImage, ImageOutputFormat};
+use image::DynamicImage;
 
 use crate::MullamaError;
 
@@ -235,32 +235,33 @@ impl ImageConverter {
         match output_format {
             ImageFormatType::Jpeg => {
                 let quality = config.quality.unwrap_or(self.config.jpeg_quality as f32) as u8;
-                img.write_to(&mut cursor, ImageOutputFormat::Jpeg(quality))
-                    .map_err(|e| {
-                        MullamaError::ConfigError(format!("JPEG encoding failed: {}", e))
-                    })?;
+                let encoder =
+                    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut cursor, quality);
+                img.write_with_encoder(encoder).map_err(|e| {
+                    MullamaError::ConfigError(format!("JPEG encoding failed: {}", e))
+                })?;
             }
             ImageFormatType::Png => {
-                img.write_to(&mut cursor, ImageOutputFormat::Png)
+                img.write_to(&mut cursor, image::ImageFormat::Png)
                     .map_err(|e| {
                         MullamaError::ConfigError(format!("PNG encoding failed: {}", e))
                     })?;
             }
             ImageFormatType::WebP => {
                 // Note: WebP support would require additional dependencies
-                img.write_to(&mut cursor, ImageOutputFormat::Png)
+                img.write_to(&mut cursor, image::ImageFormat::Png)
                     .map_err(|e| {
                         MullamaError::ConfigError(format!("WebP encoding failed: {}", e))
                     })?;
             }
             ImageFormatType::Bmp => {
-                img.write_to(&mut cursor, ImageOutputFormat::Bmp)
+                img.write_to(&mut cursor, image::ImageFormat::Bmp)
                     .map_err(|e| {
                         MullamaError::ConfigError(format!("BMP encoding failed: {}", e))
                     })?;
             }
             ImageFormatType::Tiff => {
-                img.write_to(&mut cursor, ImageOutputFormat::Tiff)
+                img.write_to(&mut cursor, image::ImageFormat::Tiff)
                     .map_err(|e| {
                         MullamaError::ConfigError(format!("TIFF encoding failed: {}", e))
                     })?;
