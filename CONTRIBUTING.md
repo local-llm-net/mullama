@@ -17,7 +17,7 @@ Thank you for your interest in contributing to Mullama! We welcome contributions
 
 ### Prerequisites
 
-Rust (stable, 1.75+), CMake, a C++17 compiler, libclang and Git with submodules.
+Rust (stable, 1.89+), CMake, a C++17 compiler, libclang and Git with submodules.
 **[BUILDING.md](BUILDING.md)** has the exact requirements and versions for Linux, macOS and Windows,
 setup scripts (`scripts/setup-dev-macos.sh`, `scripts/setup-dev-windows.ps1`), the build
 environment variables and troubleshooting.

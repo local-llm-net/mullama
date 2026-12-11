@@ -411,7 +411,7 @@ If you do not have Rust installed, use rustup:
 Verify the installation:
 
 ```bash
-rustc --version   # Should be 1.75.0 or later
+rustc --version   # Should be 1.89.0 or later
 cargo --version
 cmake --version   # 3.14 or later (Windows: 3.29 or later)
 ```

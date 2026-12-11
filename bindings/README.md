@@ -88,7 +88,7 @@ Pre-built artifacts ship for every release:
 ## Building from source
 
 Prerequisites:
-- Rust toolchain (1.75+)
+- Rust toolchain (1.89+)
 - System dependencies (audio + image + ffmpeg dev packages — see the [top-level README](../README.md#contributing))
 - Language tooling:
   - Python — `pip install maturin`

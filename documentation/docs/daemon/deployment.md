@@ -132,7 +132,7 @@ DeviceAllow=/dev/nvidia-uvm-tools rw
 ### Dockerfile
 
 ```dockerfile
-FROM rust:1.75-bookworm AS builder
+FROM rust:1.89-bookworm AS builder
 
 # Install dependencies
 RUN apt-get update && apt-get install -y \

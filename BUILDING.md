@@ -43,7 +43,7 @@ The setup scripts install what is missing, are safe to run again, and end by run
 
 | | Linux | macOS | Windows |
 |---|---|---|---|
-| Rust | stable via [rustup](https://rustup.rs) (the crate's minimum is 1.75) | same | same, MSVC toolchain (`x86_64-pc-windows-msvc` / `aarch64-pc-windows-msvc`) |
+| Rust | stable via [rustup](https://rustup.rs) (the crate's minimum is 1.89) | same | same, MSVC toolchain (`x86_64-pc-windows-msvc` / `aarch64-pc-windows-msvc`) |
 | C/C++ compiler | GCC 9+ or Clang 10+ (C++17) | Xcode Command Line Tools | Visual Studio 2022 Build Tools, "Desktop development with C++" workload (+ ClangCL on Arm64) |
 | CMake | 3.14+ | 3.14+ (`brew install cmake`) | 3.29+; 4.2+ if Visual Studio 2026 is installed |
 | libclang (bindgen) | `libclang-dev` / `clang-devel` | included in the Command Line Tools | LLVM (`winget install LLVM.LLVM`) or the VS "C++ Clang Compiler for Windows" component |

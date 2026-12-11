@@ -41,7 +41,7 @@ npm run build
 
 !!! info "Build Requirements"
     - Node.js >= 16
-    - Rust toolchain (1.75+)
+    - Rust toolchain (1.89+)
     - System dependencies (see [Platform Setup](../getting-started/platform-setup.md))
     - For GPU support, set the appropriate environment variable (`LLAMA_CUDA=1`, `LLAMA_METAL=1`, etc.) before building
 

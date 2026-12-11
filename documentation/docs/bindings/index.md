@@ -311,7 +311,7 @@ All bindings provide the same four sampler presets for consistent behavior acros
 
 All bindings can be built from source. Prerequisites:
 
-1. **Rust toolchain** (1.75+)
+1. **Rust toolchain** (1.89+)
 2. **System dependencies** (see [Platform Setup](../getting-started/platform-setup.md))
 3. **Language-specific tools** (listed below)
 

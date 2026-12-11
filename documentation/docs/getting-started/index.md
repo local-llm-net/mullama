@@ -277,7 +277,7 @@ The Mullama daemon supports convenient aliases that map to specific model files 
     - **RAM:** 8 GB minimum (16 GB recommended for 7B models)
     - **Disk:** 2-50 GB depending on model size
     - **OS:** Linux (x86_64, aarch64), macOS (Apple Silicon, Intel), Windows (x86_64, Arm64)
-    - **Building from source:** Rust 1.75+, CMake, a C++17 compiler and libclang -- versions and setup scripts per OS in [BUILDING.md](https://github.com/local-llm-net/mullama/blob/main/BUILDING.md)
+    - **Building from source:** Rust 1.89+, CMake, a C++17 compiler and libclang -- versions and setup scripts per OS in [BUILDING.md](https://github.com/local-llm-net/mullama/blob/main/BUILDING.md)
 
 ---
 
