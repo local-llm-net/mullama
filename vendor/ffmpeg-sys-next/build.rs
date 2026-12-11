@@ -80,10 +80,10 @@ impl ParseCallbacks for Callbacks {
         let codec_flag_prefix = "AV_CODEC_FLAG_";
         let error_max_size = "AV_ERROR_MAX_STRING_SIZE";
 
-        if value >= i64::min_value() && _name.starts_with(ch_layout_prefix) {
+        if _name.starts_with(ch_layout_prefix) {
             Some(IntKind::ULongLong)
-        } else if value >= i32::min_value() as i64
-            && value <= i32::max_value() as i64
+        } else if value >= i32::MIN as i64
+            && value <= i32::MAX as i64
             && (_name.starts_with(codec_cap_prefix) || _name.starts_with(codec_flag_prefix))
         {
             Some(IntKind::UInt)
@@ -92,7 +92,7 @@ impl ParseCallbacks for Callbacks {
                 name: "usize",
                 is_signed: false,
             })
-        } else if value >= i32::min_value() as i64 && value <= i32::max_value() as i64 {
+        } else if value >= i32::MIN as i64 && value <= i32::MAX as i64 {
             Some(IntKind::Int)
         } else {
             None
@@ -151,7 +151,7 @@ fn source() -> PathBuf {
 
 fn search() -> PathBuf {
     let mut absolute = env::current_dir().unwrap();
-    absolute.push(&output());
+    absolute.push(output());
     absolute.push("dist");
 
     absolute
@@ -174,7 +174,7 @@ fn fetch() -> io::Result<()> {
     if status.success() {
         Ok(())
     } else {
-        Err(io::Error::new(io::ErrorKind::Other, "fetch failed"))
+        Err(io::Error::other("fetch failed"))
     }
 }
 
@@ -348,34 +348,31 @@ fn build() -> io::Result<()> {
     if !output.status.success() {
         println!("configure: {}", String::from_utf8_lossy(&output.stdout));
 
-        return Err(io::Error::new(
-            io::ErrorKind::Other,
-            format!(
-                "configure failed {}",
-                String::from_utf8_lossy(&output.stderr)
-            ),
-        ));
+        return Err(io::Error::other(format!(
+            "configure failed {}",
+            String::from_utf8_lossy(&output.stderr)
+        )));
     }
 
     // run make
     if !Command::new("make")
         .arg("-j")
         .arg(num_cpus::get().to_string())
-        .current_dir(&source())
+        .current_dir(source())
         .status()?
         .success()
     {
-        return Err(io::Error::new(io::ErrorKind::Other, "make failed"));
+        return Err(io::Error::other("make failed"));
     }
 
     // run make install
     if !Command::new("make")
-        .current_dir(&source())
+        .current_dir(source())
         .arg("install")
         .status()?
         .success()
     {
-        return Err(io::Error::new(io::ErrorKind::Other, "make install failed"));
+        return Err(io::Error::other("make install failed"));
     }
 
     Ok(())
@@ -668,7 +665,7 @@ fn main() {
                 .map(|line| line.unwrap())
                 .unwrap();
 
-            let linker_args = extra_libs.split('=').last().unwrap().split(' ');
+            let linker_args = extra_libs.split('=').next_back().unwrap().split(' ');
             let include_libs = linker_args
                 .filter(|v| v.starts_with("-l"))
                 .map(|flag| &flag[2..]);
@@ -1165,6 +1162,19 @@ fn main() {
         .blocklist_function("y0l")
         .blocklist_function("y1l")
         .blocklist_function("ynl")
+        // C runtime functions pulled in via libc headers. The generated
+        // signatures (e.g. `c_ulong` for `size_t`) don't match the ones Rust's
+        // standard library relies on, which trips rustc's
+        // `suspicious_runtime_symbol_definitions` lint; use the `libc` crate
+        // for these instead.
+        .blocklist_function("bcmp")
+        .blocklist_function("malloc")
+        .blocklist_function("memcmp")
+        .blocklist_function("memcpy")
+        .blocklist_function("memmove")
+        .blocklist_function("memset")
+        .blocklist_function("realloc")
+        .blocklist_function("strlen")
         .opaque_type("__mingw_ldbl_type_t")
         .default_enum_style(bindgen::EnumVariation::Rust {
             non_exhaustive: env::var("CARGO_FEATURE_NON_EXHAUSTIVE_ENUMS").is_ok(),
