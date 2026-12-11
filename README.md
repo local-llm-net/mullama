@@ -7,6 +7,8 @@
 
 **[Website](https://mullama.local-llm.net)** · **[Docs](https://docs.local-llm.net/mullama/)** · **[GitHub](https://github.com/local-llm-net/mullama)**
 
+![Mullama's built-in web UI chat view: a locally loaded Qwen2.5 0.5B model answering a request for three tips on writing clear commit messages](docs/images/web-ui-chat.png)
+
 ## What is Mullama?
 
 Mullama is a local LLM runtime built on `llama.cpp` that runs GGUF models — Llama 3.2, Qwen 2.5, DeepSeek R1, Mistral, Phi 3, Gemma 2, LLaVA, and any other GGUF file from Hugging Face — directly inside your application. It exposes the same CLI as Ollama (`mullama run`, `pull`, `serve`, `chat`) plus native bindings for **Rust, Python, Node.js, Go, PHP, and C/C++**, so you can either run it as a server with OpenAI- and Anthropic-compatible HTTP APIs, or embed the inference engine in-process with zero HTTP overhead.
@@ -57,17 +59,17 @@ mullama serve --model llama3.2:1b
 
 Coming from Ollama? The same verbs work — `run`, `pull`, `serve`, `list`, `ps`, `create`, `show`, `rm`, `cp` — and so do your Modelfiles. Mullama listens on port 8080 by default; run `mullama serve --port 11434` if your clients expect Ollama's port.
 
-![Terminal session: mullama run answering a prompt with token stats, mullama ps listing two loaded models, and curl calls to the OpenAI-compatible /v1/chat/completions and Anthropic-compatible /v1/messages endpoints](docs/images/cli-and-api.png)
+![Terminal session: mullama --version, mullama run answering a prompt with --stats token timing, and mullama ps listing two loaded Qwen2.5 0.5B models on CPU](docs/images/cli.png)
+
+![curl calls to the OpenAI-compatible /v1/chat/completions and Anthropic-compatible /v1/messages endpoints of a running mullama server, with jq-formatted JSON replies](docs/images/api.png)
 
 ## Web UI
 
 `mullama serve` also serves a web UI at `http://localhost:8080/ui/` — a dashboard, model management (load, unload, pull), a chat interface and an API playground.
 
-![Mullama web UI chat view: a conversation with a locally loaded Qwen2.5 0.5B model answering a question about commit messages](docs/images/web-ui-chat.png)
-
 ![Mullama web UI models page: one downloaded and active model plus a grid of one-click starter models such as Llama 3.2, Phi-3 Mini and DeepSeek R1](docs/images/web-ui-models.png)
 
-<sub>Screenshots: the v0.5.1 Linux release binary running on CPU with Qwen2.5-0.5B-Instruct (Q4_K_M), started with `--port 4401`.</sub>
+<sub>Screenshots: real output from the v0.5.1 Linux release binary running on CPU with Qwen2.5-0.5B-Instruct (Q4_K_M) — web UI served with `--port 4401`, terminal session with `--port 4411`. The chat view is shown at the top of this README.</sub>
 
 ## Quick start (library)
 
