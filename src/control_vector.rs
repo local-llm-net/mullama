@@ -512,7 +512,10 @@ impl ControlVector {
                 let name = entry
                     .name()
                     .map_err(|e| {
-                        MullamaError::ControlVectorError(format!("Failed to read NPZ entry name: {}", e))
+                        MullamaError::ControlVectorError(format!(
+                            "Failed to read NPZ entry name: {}",
+                            e
+                        ))
                     })?
                     .into_owned();
 

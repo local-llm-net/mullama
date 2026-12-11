@@ -237,7 +237,9 @@ impl BatchScheduler {
             if shutting_down {
                 return None;
             }
-            let Some(task) = self.rx.recv().await else { return None; };
+            let Some(task) = self.rx.recv().await else {
+                return None;
+            };
             self.assign_to_first_idle(task);
         }
         // Drain pending tasks into a buffer, up to the number of idle
@@ -272,14 +274,22 @@ impl BatchScheduler {
         // currently-idle slot's cached session get priority.
         if !pending.is_empty() {
             pending.sort_by(|a, b| {
-                let a_hot = a
-                    .session_id
-                    .as_deref()
-                    .is_some_and(|sid| self.slots.iter().any(|s| s.is_idle() && s.cached.as_ref().is_some_and(|c| c.session_id.as_str() == sid)));
-                let b_hot = b
-                    .session_id
-                    .as_deref()
-                    .is_some_and(|sid| self.slots.iter().any(|s| s.is_idle() && s.cached.as_ref().is_some_and(|c| c.session_id.as_str() == sid)));
+                let a_hot = a.session_id.as_deref().is_some_and(|sid| {
+                    self.slots.iter().any(|s| {
+                        s.is_idle()
+                            && s.cached
+                                .as_ref()
+                                .is_some_and(|c| c.session_id.as_str() == sid)
+                    })
+                });
+                let b_hot = b.session_id.as_deref().is_some_and(|sid| {
+                    self.slots.iter().any(|s| {
+                        s.is_idle()
+                            && s.cached
+                                .as_ref()
+                                .is_some_and(|c| c.session_id.as_str() == sid)
+                    })
+                });
                 b_hot.cmp(&a_hot)
             });
             for task in pending {
@@ -294,7 +304,11 @@ impl BatchScheduler {
         if let Some(ref monitor) = self.memory_monitor {
             let pressure = monitor.pressure();
             if pressure >= MemoryPressure::Warning {
-                let evict_count = if pressure >= MemoryPressure::Critical { 2 } else { 1 };
+                let evict_count = if pressure >= MemoryPressure::Critical {
+                    2
+                } else {
+                    1
+                };
                 for _ in 0..evict_count {
                     let victim = self
                         .slots
@@ -323,10 +337,7 @@ impl BatchScheduler {
         let id_seq = slot.id_seq;
         self.context.kv_cache_seq_rm(id_seq, 0, -1);
         slot.cached = None;
-        tracing::warn!(
-            slot = idx,
-            "LRU-evicted slot due to memory pressure"
-        );
+        tracing::warn!(slot = idx, "LRU-evicted slot due to memory pressure");
     }
 
     fn assign_to_first_idle(&mut self, task: BatchTask) -> bool {
@@ -355,8 +366,7 @@ impl BatchScheduler {
             self.slots
                 .iter()
                 .position(|s| {
-                    s.is_idle()
-                        && s.cached.as_ref().map(|c| c.session_id.as_str()) == Some(sid)
+                    s.is_idle() && s.cached.as_ref().map(|c| c.session_id.as_str()) == Some(sid)
                 })
                 .or_else(|| self.slots.iter().position(|s| s.is_idle()))
         } else {
@@ -384,20 +394,16 @@ impl BatchScheduler {
         if let Some(restore) = task.restore.as_ref() {
             // Drop whatever was in this seq_id, then load the blob.
             self.context.kv_cache_seq_rm(id_seq, 0, -1);
-            let ok = self
-                .context
-                .load_state_seq(id_seq, &restore.blob)
-                .is_ok();
+            let ok = self.context.load_state_seq(id_seq, &restore.blob).is_ok();
             if ok {
                 // Mark the slot as holding these tokens so the prefix-reuse
                 // path below sees the restored prefix and only prefills the
                 // new delta.
                 if let Some(sid) = task.session_id.as_ref() {
-                    self.slots[slot_idx].cached =
-                        Some(super::slot::SlotCache {
-                            session_id: sid.clone(),
-                            tokens: restore.tokens.clone(),
-                        });
+                    self.slots[slot_idx].cached = Some(super::slot::SlotCache {
+                        session_id: sid.clone(),
+                        tokens: restore.tokens.clone(),
+                    });
                 }
             } else {
                 // Wipe again so we re-prefill cleanly; clear the cache so
@@ -438,10 +444,10 @@ impl BatchScheduler {
             }
         };
 
-        let sampler = match task.sampler_params.build_chain_with_grammar(
-            self.model.clone(),
-            task.grammar_gbnf.as_deref(),
-        ) {
+        let sampler = match task
+            .sampler_params
+            .build_chain_with_grammar(self.model.clone(), task.grammar_gbnf.as_deref())
+        {
             Ok(s) => s,
             Err(e) => {
                 reply_err(task.reply, e);
@@ -577,8 +583,11 @@ impl BatchScheduler {
                             *batch.n_seq_id.add(batch_idx) = 1;
                             *(*batch.seq_id.add(batch_idx)).add(0) = slot.id_seq;
                             // Only the last prompt token needs logits.
-                            *batch.logits.add(batch_idx) =
-                                if k == chunk - 1 && last_prompt_token { 1 } else { 0 };
+                            *batch.logits.add(batch_idx) = if k == chunk - 1 && last_prompt_token {
+                                1
+                            } else {
+                                0
+                            };
                             batch_idx += 1;
                         }
                     }
@@ -673,11 +682,15 @@ impl BatchScheduler {
         // of self) and `slot.task.sampler` (different field) can coexist.
         let mut to_finalize: Vec<usize> = Vec::new();
         for si in 0..self.slots.len() {
-            let Some(batch_pos) = logits_pos[si] else { continue };
+            let Some(batch_pos) = logits_pos[si] else {
+                continue;
+            };
             // Split borrow: context and slots[si] are sibling fields of Self.
             let context = &mut self.context;
             let slot = &mut self.slots[si];
-            let Some(task) = slot.task.as_mut() else { continue };
+            let Some(task) = slot.task.as_mut() else {
+                continue;
+            };
             // `sample` (llama_sampler_sample) already accepts the token into
             // every sampler in the chain; a second accept would double-count
             // penalties and abort a grammar sampler (see generation/common.rs).

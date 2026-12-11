@@ -23,10 +23,12 @@ pub async fn load_audio_from_path(path: impl AsRef<Path>) -> Result<AudioInput, 
     let (samples, sample_rate, channels, duration) = match extension.as_str() {
         "wav" | "wave" => load_wav(path)?,
         "mp3" | "flac" | "ogg" | "aac" | "m4a" => load_with_symphonia(path)?,
-        _ => return Err(MullamaError::ConfigError(format!(
-            "Unsupported audio format: {}",
-            extension
-        ))),
+        _ => {
+            return Err(MullamaError::ConfigError(format!(
+                "Unsupported audio format: {}",
+                extension
+            )))
+        }
     };
 
     let format = AudioFormat {
@@ -60,10 +62,7 @@ fn load_wav(path: &Path) -> Result<(Vec<f32>, u32, usize, f32), MullamaError> {
     let channels = spec.channels as usize;
 
     let samples: Vec<f32> = match spec.sample_format {
-        hound::SampleFormat::Float => reader
-            .samples::<f32>()
-            .map(|s| s.unwrap_or(0.0))
-            .collect(),
+        hound::SampleFormat::Float => reader.samples::<f32>().map(|s| s.unwrap_or(0.0)).collect(),
         hound::SampleFormat::Int => {
             let max_val = (1i64 << (spec.bits_per_sample - 1)) as f32;
             reader
@@ -121,18 +120,12 @@ fn load_with_symphonia(path: &Path) -> Result<(Vec<f32>, u32, usize, f32), Mulla
         .ok_or_else(|| MullamaError::ConfigError("No audio track found".to_string()))?;
 
     let sample_rate = track.codec_params.sample_rate.unwrap_or(44100);
-    let channels_count = track
-        .codec_params
-        .channels
-        .map(|c| c.count())
-        .unwrap_or(1);
+    let channels_count = track.codec_params.channels.map(|c| c.count()).unwrap_or(1);
     let track_id = track.id;
 
     let mut decoder = symphonia::default::get_codecs()
         .make(&track.codec_params, &decoder_opts)
-        .map_err(|e| {
-            MullamaError::ConfigError(format!("Failed to create audio decoder: {}", e))
-        })?;
+        .map_err(|e| MullamaError::ConfigError(format!("Failed to create audio decoder: {}", e)))?;
 
     let mut all_samples = Vec::new();
 
@@ -333,11 +326,7 @@ fn calculate_spectral_centroid(samples: &[f32], sample_rate: u32) -> f32 {
 
     for i in 0..n / 2 {
         let real = frame.get(i).copied().unwrap_or(0.0);
-        let imag = if i + n / 2 < n {
-            frame[i + n / 2]
-        } else {
-            0.0
-        };
+        let imag = if i + n / 2 < n { frame[i + n / 2] } else { 0.0 };
         let magnitude = (real * real + imag * imag).sqrt();
         let freq = i as f32 * freq_resolution;
         weighted_sum += freq * magnitude;

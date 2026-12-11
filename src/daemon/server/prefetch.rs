@@ -90,8 +90,8 @@ impl PrefetchObserver {
 /// Source-file extensions we treat as prefetch candidates. Kept small and
 /// code-focused; data/asset files aren't worth warming.
 const SOURCE_EXTS: &[&str] = &[
-    "rs", "py", "js", "ts", "jsx", "tsx", "go", "c", "h", "cc", "cpp", "hpp",
-    "java", "rb", "php", "cs", "swift", "kt", "scala", "sh", "toml", "md",
+    "rs", "py", "js", "ts", "jsx", "tsx", "go", "c", "h", "cc", "cpp", "hpp", "java", "rb", "php",
+    "cs", "swift", "kt", "scala", "sh", "toml", "md",
 ];
 
 /// A scored prefetch candidate. Higher `score` = more likely next read.
@@ -116,7 +116,13 @@ pub(crate) enum PrefetchReason {
 pub(crate) fn extract_paths(text: &str) -> Vec<String> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
-    for raw in text.split(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '`' | '(' | ')' | '<' | '>' | ',' | ';' | ':' )) {
+    for raw in text.split(|c: char| {
+        c.is_whitespace()
+            || matches!(
+                c,
+                '"' | '\'' | '`' | '(' | ')' | '<' | '>' | ',' | ';' | ':'
+            )
+    }) {
         let tok = raw.trim_matches(|c: char| matches!(c, '.' | '!' | '?' | ']' | '[' | '{' | '}'));
         if tok.len() < 3 || tok.len() > 4096 {
             continue;
@@ -282,7 +288,11 @@ pub(crate) fn predict(
 
     let mut ranked: Vec<Candidate> = scores
         .into_iter()
-        .map(|(path, (score, reason))| Candidate { path, score, reason })
+        .map(|(path, (score, reason))| Candidate {
+            path,
+            score,
+            reason,
+        })
         .collect();
     // Sort by score desc, then path for determinism.
     ranked.sort_by(|a, b| {
@@ -322,8 +332,7 @@ pub(crate) fn predict_fs(touched: &[PathBuf], limit: usize) -> Vec<Candidate> {
 
 fn is_ident(s: &str) -> bool {
     !s.is_empty()
-        && s.chars()
-            .all(|c| c.is_alphanumeric() || c == '_')
+        && s.chars().all(|c| c.is_alphanumeric() || c == '_')
         && s.chars().next().map(|c| !c.is_numeric()).unwrap_or(false)
 }
 
@@ -331,9 +340,10 @@ fn is_ident(s: &str) -> bool {
 /// is a *local* one (`./` or `../`). Returns the spec without quotes/prefix,
 /// e.g. `./foo` -> `foo`, `../bar/baz` -> `../bar/baz`.
 fn relative_js_spec(line: &str) -> Option<String> {
-    let start = line.find("from ").map(|i| i + 5).or_else(|| {
-        line.find("require(").map(|i| i + 8)
-    })?;
+    let start = line
+        .find("from ")
+        .map(|i| i + 5)
+        .or_else(|| line.find("require(").map(|i| i + 8))?;
     let rest = &line[start..];
     let quote = rest.find(['\'', '"'])?;
     let after = &rest[quote + 1..];
@@ -396,7 +406,8 @@ mod tests {
     #[test]
     fn imports_of_js_relative_specifiers() {
         let file = PathBuf::from("web/app.ts");
-        let text = "import { x } from './util';\nimport y from '../shared/api';\nimport z from 'react';";
+        let text =
+            "import { x } from './util';\nimport y from '../shared/api';\nimport z from 'react';";
         let imps = imports_of(&file, text);
         assert!(imps.contains(&PathBuf::from("web/util.ts")));
         assert!(imps.iter().any(|p| p.ends_with("shared/api.ts")));
@@ -437,16 +448,24 @@ mod tests {
         };
         let preds = predict(&touched, 10, &read, &list);
         // server.rs itself excluded.
-        assert!(!preds.iter().any(|c| c.path == PathBuf::from("src/server.rs")));
+        assert!(!preds
+            .iter()
+            .any(|c| c.path == PathBuf::from("src/server.rs")));
         // session & kvstore got BOTH an import and sibling bump -> top two.
         let top2: HashSet<_> = preds.iter().take(2).map(|c| c.path.clone()).collect();
         assert!(top2.contains(&PathBuf::from("src/session.rs")));
         assert!(top2.contains(&PathBuf::from("src/kvstore.rs")));
         // import reason recorded for them.
-        let sess = preds.iter().find(|c| c.path == PathBuf::from("src/session.rs")).unwrap();
+        let sess = preds
+            .iter()
+            .find(|c| c.path == PathBuf::from("src/session.rs"))
+            .unwrap();
         assert_eq!(sess.reason, PrefetchReason::Import);
         // unrelated.rs only got a sibling bump -> ranked below, but present.
-        let unrel = preds.iter().find(|c| c.path == PathBuf::from("src/unrelated.rs")).unwrap();
+        let unrel = preds
+            .iter()
+            .find(|c| c.path == PathBuf::from("src/unrelated.rs"))
+            .unwrap();
         assert_eq!(unrel.reason, PrefetchReason::Sibling);
         assert!(sess.score > unrel.score);
     }
@@ -491,11 +510,22 @@ mod tests {
         let preds = predict_fs(&[server], 32);
         let names: HashSet<String> = preds
             .iter()
-            .filter_map(|c| c.path.file_name().and_then(|n| n.to_str()).map(String::from))
+            .filter_map(|c| {
+                c.path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(String::from)
+            })
             .collect();
         // server.rs declares `mod prefetch;` `mod session;` `mod kvstore;` etc.
-        assert!(names.contains("prefetch.rs"), "expected prefetch.rs, got {names:?}");
-        assert!(names.contains("session.rs"), "expected session.rs, got {names:?}");
+        assert!(
+            names.contains("prefetch.rs"),
+            "expected prefetch.rs, got {names:?}"
+        );
+        assert!(
+            names.contains("session.rs"),
+            "expected session.rs, got {names:?}"
+        );
         // Every prediction must be a real file on disk.
         assert!(preds.iter().all(|c| c.path.is_file()));
     }
@@ -505,7 +535,9 @@ mod tests {
         let touched = vec![PathBuf::from("a/x.rs")];
         let read = |_: &Path| None;
         let list = |_: &Path| -> Vec<PathBuf> {
-            (0..10).map(|i| PathBuf::from(format!("a/f{i}.rs"))).collect()
+            (0..10)
+                .map(|i| PathBuf::from(format!("a/f{i}.rs")))
+                .collect()
         };
         let p1 = predict(&touched, 3, &read, &list);
         let p2 = predict(&touched, 3, &read, &list);

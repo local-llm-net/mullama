@@ -42,7 +42,17 @@ impl Daemon {
         grammar_gbnf: Option<String>,
         render_special: bool,
         kv_reuse: Option<KvReuse>,
-    ) -> Result<(String, u32, u32, Timings, Option<Vec<TokenId>>, Option<Vec<u8>>), MullamaError> {
+    ) -> Result<
+        (
+            String,
+            u32,
+            u32,
+            Timings,
+            Option<Vec<TokenId>>,
+            Option<Vec<u8>>,
+        ),
+        MullamaError,
+    > {
         let add_bos = loaded.model.add_bos_token();
         let stop_sequences: Vec<String> = stop_sequences
             .iter()
@@ -268,7 +278,11 @@ impl Daemon {
         // are what the blob's KV corresponds to.
         let restore = kv_reuse
             .as_ref()
-            .and_then(|r| r.restore.as_ref().map(|blob| (blob.clone(), &r.cached_tokens)))
+            .and_then(|r| {
+                r.restore
+                    .as_ref()
+                    .map(|blob| (blob.clone(), &r.cached_tokens))
+            })
             .map(|(blob, cached)| crate::daemon::server::BatchRestore {
                 blob,
                 tokens: cached.clone(),
@@ -319,9 +333,9 @@ impl Daemon {
     ) -> Result<(mpsc::Receiver<StreamChunk>, u32, String), MullamaError> {
         let handle = {
             let guard = loaded.batcher.read().await;
-            guard.clone().ok_or_else(|| {
-                MullamaError::OperationFailed("batcher not available".into())
-            })?
+            guard
+                .clone()
+                .ok_or_else(|| MullamaError::OperationFailed("batcher not available".into()))?
         };
         let add_bos = loaded.model.add_bos_token();
         let model_for_tokenize = handle.model.clone();
@@ -341,7 +355,11 @@ impl Daemon {
         // Convert durable restore (if present).
         let restore = kv_reuse
             .as_ref()
-            .and_then(|r| r.restore.as_ref().map(|blob| (blob.clone(), &r.cached_tokens)))
+            .and_then(|r| {
+                r.restore
+                    .as_ref()
+                    .map(|blob| (blob.clone(), &r.cached_tokens))
+            })
             .map(|(blob, cached)| crate::daemon::server::BatchRestore {
                 blob,
                 tokens: cached.clone(),
@@ -356,16 +374,12 @@ impl Daemon {
             stop_sequences: stop_owned,
             grammar_gbnf,
             render_special,
-            reply: crate::daemon::server::ReplyMode::Buffered {
-                tx: placeholder_tx,
-            },
+            reply: crate::daemon::server::ReplyMode::Buffered { tx: placeholder_tx },
             session_id,
             restore,
             cancel: Some(cancel_flag),
         };
-        let rx = handle
-            .submit_streaming(task, request_id_arc, 0)
-            .await?;
+        let rx = handle.submit_streaming(task, request_id_arc, 0).await?;
         Ok((rx, prompt_tokens, request_id))
     }
 

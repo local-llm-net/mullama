@@ -85,14 +85,14 @@ impl Daemon {
 
         let model_clone = loaded.model.clone();
         let text_owned = text.to_string();
-        tokio::task::block_in_place(move || {
-            match model_clone.tokenize(&text_owned, false, false) {
+        tokio::task::block_in_place(
+            move || match model_clone.tokenize(&text_owned, false, false) {
                 Ok(tokens) => {
                     let count = tokens.len();
                     Response::Tokens { tokens, count }
                 }
                 Err(e) => Response::error(ErrorCode::Internal, e.to_string()),
-            }
-        })
+            },
+        )
     }
 }

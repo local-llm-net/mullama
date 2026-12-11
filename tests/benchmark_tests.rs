@@ -5,10 +5,7 @@
 //! regression testing.
 
 use mullama::*;
-use std::{
-    thread,
-    time::Instant,
-};
+use std::{thread, time::Instant};
 
 const BENCHMARK_ITERATIONS: usize = 1000;
 

@@ -64,8 +64,8 @@ pub use protocol::{
     ChatCompletionResponse as IpcChatCompletionResponse, ChatMessage,
     CompletionChoice as IpcCompletionChoice, CompletionParams,
     CompletionResponse as IpcCompletionResponse, DaemonStats, DaemonStatus, EmbeddingInput,
-    ErrorCode, MessageContent, ModelDetailedStats, ModelInfo, ModelLoadParams, ModelStatus, Request, Response,
-    Usage,
+    ErrorCode, MessageContent, ModelDetailedStats, ModelInfo, ModelLoadParams, ModelStatus,
+    Request, Response, Usage,
 };
 
 // Model management

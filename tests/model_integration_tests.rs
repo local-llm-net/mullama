@@ -452,7 +452,9 @@ fn test_state_seq_roundtrip_is_greedy_identical() {
     let model = match mullama::Model::load(&model_path) {
         Ok(m) => Arc::new(m),
         Err(e) => {
-            eprintln!("Skipping test: Model::load failed ({e}); backends unavailable in test binary");
+            eprintln!(
+                "Skipping test: Model::load failed ({e}); backends unavailable in test binary"
+            );
             return;
         }
     };
@@ -464,14 +466,14 @@ fn test_state_seq_roundtrip_is_greedy_identical() {
     let n_gen = 16;
 
     // Reference: one context decodes the full prompt and generates greedily.
-    let mut ctx_full = mullama::Context::new(model.clone(), mullama::ContextParams::default())
-        .expect("ctx full");
+    let mut ctx_full =
+        mullama::Context::new(model.clone(), mullama::ContextParams::default()).expect("ctx full");
     let full_tokens = greedy_generate(&mut ctx_full, &model, &tokens, n_gen);
 
     // Save the prefix KV, then restore it into a fresh context and decode only
     // the suffix.
-    let mut ctx_save = mullama::Context::new(model.clone(), mullama::ContextParams::default())
-        .expect("ctx save");
+    let mut ctx_save =
+        mullama::Context::new(model.clone(), mullama::ContextParams::default()).expect("ctx save");
     ctx_save.decode(&tokens[..split]).expect("decode prefix");
     let blob = ctx_save.save_state_seq(0);
     assert!(!blob.is_empty(), "save_state_seq produced empty blob");
@@ -479,9 +481,7 @@ fn test_state_seq_roundtrip_is_greedy_identical() {
     let mut ctx_rest = mullama::Context::new(model.clone(), mullama::ContextParams::default())
         .expect("ctx restore");
     ctx_rest.kv_cache_clear();
-    ctx_rest
-        .load_state_seq(0, &blob)
-        .expect("load_state_seq");
+    ctx_rest.load_state_seq(0, &blob).expect("load_state_seq");
     let rest_tokens = greedy_generate(&mut ctx_rest, &model, &tokens[split..], n_gen);
 
     println!("full  ({} tokens): {:?}", full_tokens.len(), full_tokens);

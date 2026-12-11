@@ -134,9 +134,9 @@ impl Daemon {
         // saved KV blob through so cold-restart streams can hydrate.
         let session_id = params.session.clone().filter(|s| !s.is_empty());
         let kv_reuse = session_id.as_ref().map(|id| {
-            let lookup = self
-                .sessions
-                .get(id, &loaded.alias, loaded.pool_size(), &loaded.kv_compat);
+            let lookup =
+                self.sessions
+                    .get(id, &loaded.alias, loaded.pool_size(), &loaded.kv_compat);
             crate::daemon::server::generation::KvReuse {
                 slot: lookup.slot,
                 cached_tokens: lookup.cached_tokens,
@@ -246,9 +246,9 @@ impl Daemon {
         // prefill only the new delta this turn. A fresh daemon restores the
         // pinned slot's KV from the durable store first (see `session.rs`).
         let kv_reuse = session_id.as_ref().map(|id| {
-            let lookup = self
-                .sessions
-                .get(id, &loaded.alias, loaded.pool_size(), &loaded.kv_compat);
+            let lookup =
+                self.sessions
+                    .get(id, &loaded.alias, loaded.pool_size(), &loaded.kv_compat);
             crate::daemon::server::generation::KvReuse {
                 slot: lookup.slot,
                 cached_tokens: lookup.cached_tokens,
@@ -304,13 +304,8 @@ impl Daemon {
                 // Write back the updated cached-token sequence for the session,
                 // and persist the seq-state blob for restart-tolerance.
                 if let (Some(id), Some(cached)) = (session_id.as_ref(), new_cached) {
-                    self.sessions.put(
-                        id,
-                        &loaded.alias,
-                        &loaded.kv_compat,
-                        cached,
-                        seq_state,
-                    );
+                    self.sessions
+                        .put(id, &loaded.alias, &loaded.kv_compat, cached, seq_state);
                 }
                 self.store.update_model_stats(
                     &loaded.alias,

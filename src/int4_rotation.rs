@@ -131,7 +131,11 @@ impl Int4RotatedMatrix {
     /// on outlier-heavy rows.
     pub fn from_weights(weights: &[f32], rows: usize, cols: usize, rotate: bool) -> Self {
         assert_eq!(weights.len(), rows * cols, "shape mismatch");
-        let rot_dim = if rotate { cols.next_power_of_two() } else { cols };
+        let rot_dim = if rotate {
+            cols.next_power_of_two()
+        } else {
+            cols
+        };
         let mut groups = Vec::with_capacity(rows);
         let mut buf = vec![0.0f32; rot_dim];
         for r in 0..rows {
@@ -238,7 +242,12 @@ mod tests {
         // Symmetric 4-bit: max error <= scale/2 per element.
         let scale = g.scale;
         for (o, v) in out.iter().zip(&vals) {
-            assert!((o - v).abs() <= scale / 2.0 + 1e-6, "err {} > {}", (o - v).abs(), scale / 2.0);
+            assert!(
+                (o - v).abs() <= scale / 2.0 + 1e-6,
+                "err {} > {}",
+                (o - v).abs(),
+                scale / 2.0
+            );
         }
     }
 
@@ -275,7 +284,9 @@ mod tests {
         let weights: Vec<f32> = (0..rows * cols)
             .map(|i| ((i * 7 % 19) as f32 - 9.0) * 0.05)
             .collect();
-        let x: Vec<f32> = (0..cols).map(|i| ((i * 3 % 11) as f32 - 5.0) * 0.1).collect();
+        let x: Vec<f32> = (0..cols)
+            .map(|i| ((i * 3 % 11) as f32 - 5.0) * 0.1)
+            .collect();
 
         let mut exact = vec![0.0; rows];
         matvec_f32(&weights, rows, cols, &x, &mut exact);
@@ -310,7 +321,9 @@ mod tests {
             weights[r * cols + (r % GROUP_SIZE)] = 6.0;
             weights[r * cols + GROUP_SIZE + ((r * 5 + 3) % GROUP_SIZE)] = -5.0;
         }
-        let x: Vec<f32> = (0..cols).map(|i| ((i * 3 % 13) as f32 - 6.0) * 0.1).collect();
+        let x: Vec<f32> = (0..cols)
+            .map(|i| ((i * 3 % 13) as f32 - 6.0) * 0.1)
+            .collect();
 
         let mut exact = vec![0.0; rows];
         matvec_f32(&weights, rows, cols, &x, &mut exact);
@@ -342,7 +355,10 @@ mod tests {
         // (4 bytes / 32 weights = 0.125 byte/weight) -> ~0.625 byte/weight.
         let bytes = q.storage_bytes();
         let per_weight = bytes as f32 / (rows * cols) as f32;
-        assert!(per_weight < 0.7, "storage {per_weight} bytes/weight too high");
+        assert!(
+            per_weight < 0.7,
+            "storage {per_weight} bytes/weight too high"
+        );
         // vs 4 bytes/weight for f32: at least a 5x compression.
         assert!(per_weight < 4.0 / 5.0);
     }

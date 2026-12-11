@@ -91,11 +91,7 @@ impl PromptLookupStats {
 /// copying what followed. Returns an empty vec when there's no match.
 ///
 /// Pure and deterministic — unit tested without a model.
-pub fn propose_draft(
-    context_tokens: &[TokenId],
-    ngram: usize,
-    max_draft: usize,
-) -> Vec<TokenId> {
+pub fn propose_draft(context_tokens: &[TokenId], ngram: usize, max_draft: usize) -> Vec<TokenId> {
     if ngram == 0 || max_draft == 0 || context_tokens.len() <= ngram {
         return Vec::new();
     }

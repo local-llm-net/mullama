@@ -81,9 +81,7 @@ async fn main() -> Result<(), MullamaError> {
         feature = "format-conversion"
     )))]
     {
-        println!(
-            "This demo requires streaming-audio, multimodal, and format-conversion features"
-        );
+        println!("This demo requires streaming-audio, multimodal, and format-conversion features");
         println!("Run with: cargo run --example streaming_audio_demo --features full");
     }
 

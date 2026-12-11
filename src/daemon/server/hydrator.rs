@@ -111,7 +111,10 @@ impl Daemon {
             });
             drop(ctx);
             if ok {
-                if self.sessions.commit_hydrate(&id, &loaded.alias, slot, tokens) {
+                if self
+                    .sessions
+                    .commit_hydrate(&id, &loaded.alias, slot, tokens)
+                {
                     hydrated += 1;
                     tracing::info!(session = %id, slot, mode = ?mode, "hydrated session into slot");
                 }
@@ -136,7 +139,10 @@ impl Daemon {
     /// output. Disk reads barely touch memory bandwidth, so in `Active` mode
     /// this runs even alongside live decodes; in `Idle` mode it waits for
     /// quiescence; in `Off` mode it's skipped.
-    pub async fn prefetch_predicted_files(&self, per_session_limit: usize) -> Vec<(String, Vec<std::path::PathBuf>)> {
+    pub async fn prefetch_predicted_files(
+        &self,
+        per_session_limit: usize,
+    ) -> Vec<(String, Vec<std::path::PathBuf>)> {
         let mode = self.config.resources.hydration_mode;
         if mode == HydrationMode::Off {
             return Vec::new();

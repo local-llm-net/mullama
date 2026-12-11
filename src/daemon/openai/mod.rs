@@ -12,8 +12,8 @@ pub mod middleware;
 mod models;
 mod router;
 mod system;
-pub mod types;
 mod tokenize;
+pub mod types;
 mod ui;
 
 use std::sync::Arc;

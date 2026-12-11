@@ -58,7 +58,9 @@ fn main() {
     let cols: usize = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(256);
 
     let groups_per_row = cols / GROUP_SIZE.max(1);
-    let x: Vec<f32> = (0..cols).map(|i| ((i * 3 % 13) as f32 - 6.0) * 0.1).collect();
+    let x: Vec<f32> = (0..cols)
+        .map(|i| ((i * 3 % 13) as f32 - 6.0) * 0.1)
+        .collect();
 
     let f32_bytes = rows * cols * std::mem::size_of::<f32>();
     let probe = Int4RotatedMatrix::from_weights(&make_weights(rows, cols, 1), rows, cols, false);

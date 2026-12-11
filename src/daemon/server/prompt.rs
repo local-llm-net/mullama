@@ -17,7 +17,10 @@ use super::Daemon;
 /// conversation model from `session.rs`), so a long-running agent can't grow
 /// toward `n_ctx` and overflow. Older turns are simply forgotten — the
 /// standard context-eviction trade-off, not a free lunch.
-pub(super) fn trim_to_last_n_user_turns(messages: &[ChatMessage], keep_turns: u32) -> Vec<ChatMessage> {
+pub(super) fn trim_to_last_n_user_turns(
+    messages: &[ChatMessage],
+    keep_turns: u32,
+) -> Vec<ChatMessage> {
     if keep_turns == 0 {
         return messages.to_vec();
     }

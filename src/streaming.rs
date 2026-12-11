@@ -214,14 +214,17 @@ impl TokenStream {
 
         // Decode prompt and create context in a blocking task
         let model_arc = model.model().clone();
-        let context = model.create_context_async(config.context_params.clone()).await?;
+        let context = model
+            .create_context_async(config.context_params.clone())
+            .await?;
         let sampler = config.sampler_params.build_chain(model.model().clone())?;
         let max_tokens = config.max_tokens;
         let include_probabilities = config.include_probabilities;
 
         // Run the entire generation loop in spawn_blocking to avoid
         // blocking the tokio runtime. Bridge tokens via std::sync::mpsc.
-        let (blocking_tx, blocking_rx) = std::sync::mpsc::channel::<Result<TokenData, MullamaError>>();
+        let (blocking_tx, blocking_rx) =
+            std::sync::mpsc::channel::<Result<TokenData, MullamaError>>();
 
         let handle = tokio::spawn(async move {
             // Forward tokens from the blocking task's std channel to the async channel
