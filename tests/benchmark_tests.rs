@@ -459,6 +459,13 @@ mod ffi_benchmarks {
 
     #[test]
     fn benchmark_backend_init_free() {
+        // The first init dlopen()s the ggml backends (the CPU variants on
+        // Linux); measure the init/free cycle, not that one-time load.
+        unsafe {
+            sys::llama_backend_init();
+            sys::llama_backend_free();
+        }
+
         let start = Instant::now();
 
         for _ in 0..(BENCHMARK_ITERATIONS / 100) {

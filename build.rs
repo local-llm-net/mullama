@@ -620,12 +620,22 @@ fn build_llama_cpp(llama_cpp_path: &PathBuf) -> PathBuf {
         // rpath, and AppImage tooling (linuxdeploy) refuses to bundle them.
         cmake_config.define("CMAKE_INSTALL_RPATH", "$ORIGIN");
         cmake_config.define("CMAKE_INSTALL_RPATH_USE_LINK_PATH", "OFF");
+        // ggml_backend_load_all() only looks for the CPU variants next to the
+        // executable and in the working directory. Test and example binaries
+        // don't live next to the copies in target/<profile>/, so without this
+        // they get no CPU backend at all (and every llama_supports_* call
+        // rescans both directories). Also search the install dir; binaries
+        // run from elsewhere fall back to the default search paths.
+        let backend_dir =
+            PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR is set by Cargo")).join("bin");
+        cmake_config.define("GGML_BACKEND_DIR", &backend_dir);
     } else {
         // Explicitly OFF so a CMake cache left by a shared build (same
         // OUT_DIR, different env) doesn't keep them on.
         cmake_config.define("GGML_BACKEND_DL", "OFF");
         cmake_config.define("GGML_BACKEND_SHARED", "OFF");
         cmake_config.define("GGML_CPU_ALL_VARIANTS", "OFF");
+        cmake_config.define("GGML_BACKEND_DIR", "");
     }
 
     // The common library (chat templates / tool-call parsing, see
@@ -774,10 +784,13 @@ fn link_shared_llama(dst: &Path) {
     println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN");
     println!("cargo:rustc-link-arg=-Wl,-rpath,{}", lib_dir.display());
 
+    // OUT_DIR is target/<profile>/build/mullama-<hash>/out, or with Cargo's
+    // newer build-dir layout target/<profile>/build/mullama/<hash>/out.
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR is set by Cargo"));
     let profile_dir = out_dir
         .ancestors()
-        .nth(3)
+        .find(|dir| dir.file_name().is_some_and(|name| name == "build"))
+        .and_then(Path::parent)
         .expect("OUT_DIR is under target/<profile>/build");
     let mut installed = std::collections::HashSet::new();
     for src_dir in [&lib_dir, &bin_dir] {
