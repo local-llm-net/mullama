@@ -14,6 +14,7 @@
 //! mullama status      # Show daemon status
 //! mullama cache       # Manage model cache
 //! mullama pull        # Download a model from HuggingFace
+//! mullama remote      # Remote access (beta): token and pairing QR
 //! ```
 //!
 //! ## HuggingFace Model Support
@@ -42,6 +43,8 @@ mod commands;
 mod daemon_cmds;
 #[path = "mullama/hf_cmds/mod.rs"]
 mod hf_cmds;
+#[path = "mullama/remote_cmds.rs"]
+mod remote_cmds;
 #[path = "mullama/runtime_cmds.rs"]
 mod runtime_cmds;
 #[path = "mullama/server_cmds.rs"]
@@ -78,5 +81,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .init();
 
     let cli = Cli::parse();
-    commands::run(cli).await
+    // Print errors with Display (not the Debug form `main` would use), so
+    // multi-line hints stay readable.
+    if let Err(e) = commands::run(cli).await {
+        eprintln!("Error: {}", e);
+        std::process::exit(1);
+    }
+    Ok(())
 }

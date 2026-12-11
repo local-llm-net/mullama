@@ -1,4 +1,5 @@
 use super::args::Cli;
+use super::remote_cmds::{handle_remote_action, RemoteOptions};
 use super::{
     cli_stop_daemon, copy_model, create_model, embed_text, handle_cache_action,
     handle_daemon_action, list_all_models, list_models, load_model, ping_daemon, pull_model,
@@ -61,6 +62,11 @@ pub(crate) async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             split_mode,
             defrag_thold,
             hydration,
+            lan,
+            tailscale,
+            tailscale_https,
+            remote_name,
+            no_mdns,
         } => {
             if tls_cert.is_some() || tls_key.is_some() {
                 eprintln!("Note: TLS is not yet supported natively. Use a reverse proxy (nginx, caddy) for HTTPS.");
@@ -108,6 +114,13 @@ pub(crate) async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 split_mode,
                 defrag_thold,
                 hydration,
+                RemoteOptions {
+                    lan,
+                    tailscale,
+                    tailscale_https,
+                    name: remote_name,
+                    no_mdns,
+                },
             )
             .await?;
         }
@@ -243,6 +256,9 @@ pub(crate) async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         }
         Commands::Daemon { action } => {
             handle_daemon_action(action)?;
+        }
+        Commands::Remote { action } => {
+            handle_remote_action(action).await?;
         }
     }
 

@@ -6,6 +6,7 @@ use mullama::daemon::{
     create_openai_router, resolve_model_path, Daemon, DaemonBuilder, ModelConfig,
 };
 
+use crate::remote_cmds::{self, RemoteOptions, RemoteSession};
 use crate::shared::{derive_alias_from_path, generate_api_key, is_loopback_http_addr};
 
 #[allow(clippy::too_many_arguments)]
@@ -16,7 +17,7 @@ pub(crate) async fn run_server(
     no_ui: bool,
     exit_on_load_error: bool,
     http_port: u16,
-    http_addr: String,
+    http_addr: Option<String>,
     api_key: Option<String>,
     require_api_key: bool,
     max_tokens_limit: u32,
@@ -41,31 +42,72 @@ pub(crate) async fn run_server(
     split_mode: Option<String>,
     defrag_thold: Option<f32>,
     hydration: Option<String>,
+    remote: RemoteOptions,
 ) -> Result<(), Box<dyn std::error::Error>> {
     use mullama::daemon::registry::{resolve_model_name, ResolvedModel};
     use mullama::daemon::OllamaClient;
 
-    let mut resolved_api_key = api_key.or_else(|| std::env::var("MULLAMA_API_KEY").ok());
+    // An empty key would make the auth check meaningless: treat it as unset.
+    let mut resolved_api_key = api_key
+        .or_else(|| std::env::var("MULLAMA_API_KEY").ok())
+        .map(|k| k.trim().to_string())
+        .filter(|k| !k.is_empty());
+
+    // Remote access (--lan / --tailscale): validate, resolve the persisted
+    // token and decide what to bind before loading any model.
+    let remote_plan = if remote.enabled() {
+        let plan = remote_cmds::plan(remote, http_port, resolved_api_key.clone())?;
+        resolved_api_key = Some(plan.token.clone());
+        Some(plan)
+    } else {
+        None
+    };
+    let http_addr = match &remote_plan {
+        Some(plan) => plan.display_addr.clone(),
+        None => http_addr.unwrap_or_else(|| "127.0.0.1".to_string()),
+    };
+
     let is_loopback_bind = is_loopback_http_addr(&http_addr);
-    let enforce_api_key =
-        http_port > 0 && (require_api_key || !is_loopback_bind || resolved_api_key.is_some());
+    let enforce_api_key = http_port > 0
+        && (remote_plan.is_some()
+            || require_api_key
+            || !is_loopback_bind
+            || resolved_api_key.is_some());
     let mut generated_api_key = false;
 
     if enforce_api_key && resolved_api_key.is_none() {
         resolved_api_key = Some(generate_api_key());
         generated_api_key = true;
     }
+    if http_port > 0 && !is_loopback_bind && resolved_api_key.is_none() {
+        return Err(format!(
+            "refusing to listen on {} without an API token; pass --api-key or use --lan",
+            http_addr
+        )
+        .into());
+    }
 
     mullama::backend_init();
 
+    // `mullama daemon restart` replays this config. It has no notion of
+    // remote access, so a remote-mode server is recorded as a local one
+    // (fail closed) and its token stays in the token file only.
     let spawn_config = mullama::daemon::SpawnConfig {
         socket: socket
             .clone()
             .unwrap_or_else(|| mullama::daemon::DEFAULT_SOCKET.to_string()),
         http_port,
-        http_addr: http_addr.clone(),
-        api_key: resolved_api_key.clone(),
-        require_api_key: enforce_api_key,
+        http_addr: if remote_plan.is_some() {
+            "127.0.0.1".to_string()
+        } else {
+            http_addr.clone()
+        },
+        api_key: if remote_plan.is_some() {
+            None
+        } else {
+            resolved_api_key.clone()
+        },
+        require_api_key: enforce_api_key && remote_plan.is_none(),
         gpu_layers,
         context_size,
         context_pool_size,
@@ -89,7 +131,11 @@ pub(crate) async fn run_server(
     if let Some(home) = mullama::paths::home_override() {
         println!("  Data Dir:   {}", home.display());
     }
-    if http_port > 0 {
+    if let Some(plan) = &remote_plan {
+        let binds: Vec<String> = plan.binds.iter().map(|a| a.to_string()).collect();
+        println!("  HTTP API:   listening on {}", binds.join(", "));
+        println!("  HTTP Auth:  enabled (bearer token; see Remote access below)");
+    } else if http_port > 0 {
         println!("  HTTP API:   http://{}:{}", http_addr, http_port);
         if enforce_api_key {
             if generated_api_key {
@@ -429,7 +475,42 @@ pub(crate) async fn run_server(
         })
     });
 
-    let _http_handle = if http_port > 0 {
+    let mut remote_session: Option<RemoteSession> = None;
+    let _http_handle = if let Some(plan) = &remote_plan {
+        let listeners = match remote_cmds::bind_all(plan).await {
+            Ok(l) => l,
+            Err(e) => {
+                daemon
+                    .shutdown
+                    .store(true, std::sync::atomic::Ordering::SeqCst);
+                mullama::backend_free();
+                return Err(e.into());
+            }
+        };
+        let router = create_openai_router(daemon.clone());
+        let handles: Vec<_> = listeners
+            .into_iter()
+            .map(|listener| {
+                let router = router.clone();
+                tokio::spawn(async move {
+                    if let Err(e) = axum::serve(listener, router).await {
+                        eprintln!("HTTP server error: {}", e);
+                    }
+                })
+            })
+            .collect();
+        match RemoteSession::start(plan) {
+            Ok(session) => remote_session = Some(session),
+            Err(e) => {
+                daemon
+                    .shutdown
+                    .store(true, std::sync::atomic::Ordering::SeqCst);
+                mullama::backend_free();
+                return Err(e.into());
+            }
+        }
+        handles.into_iter().next()
+    } else if http_port > 0 {
         let http_daemon = daemon.clone();
         let addr = format!("{}:{}", http_addr, http_port);
         // Bind before reporting ready: a supervisor needs a non-zero exit when
@@ -464,6 +545,12 @@ pub(crate) async fn run_server(
 
     wait_for_shutdown_signal().await?;
     println!("\nShutting down...");
+
+    if let Some(session) = remote_session.take() {
+        tokio::task::spawn_blocking(move || session.shutdown())
+            .await
+            .ok();
+    }
 
     daemon
         .shutdown

@@ -57,9 +57,11 @@ pub(crate) enum Commands {
         /// HTTP port (0 disables HTTP).
         #[arg(short = 'p', long, visible_alias = "port", default_value_t = DEFAULT_HTTP_PORT)]
         http_port: u16,
-        /// HTTP bind address.
-        #[arg(long, visible_alias = "host", default_value = "127.0.0.1")]
-        http_addr: String,
+        /// HTTP bind address [default: 127.0.0.1]. For phones and other
+        /// devices prefer --lan / --tailscale, which also handle the token,
+        /// pairing QR and discovery.
+        #[arg(long, visible_alias = "host", value_name = "ADDR")]
+        http_addr: Option<String>,
         /// Keep every file mullama writes (state, caches, downloads, log, pid)
         /// under this directory. Same as setting MULLAMA_HOME.
         #[arg(long, value_name = "DIR")]
@@ -133,6 +135,48 @@ pub(crate) enum Commands {
         /// best on Apple Silicon). Defaults to `active` on macOS, `idle` else.
         #[arg(long)]
         hydration: Option<String>,
+        /// Remote access (beta): listen on all interfaces (0.0.0.0) so phones
+        /// and other devices on this network can connect, and advertise via
+        /// mDNS. Requires a token: --api-key, or one generated and persisted
+        /// on first use (see `mullama remote token`). LAN traffic is plain
+        /// HTTP; prefer --tailscale on untrusted networks.
+        #[arg(
+            long,
+            help_heading = "Remote access (beta)",
+            conflicts_with = "http_addr"
+        )]
+        lan: bool,
+        /// Remote access (beta): listen on this machine's Tailscale address
+        /// (plus 127.0.0.1) so devices on your tailnet can connect. Same token
+        /// as --lan. Combine with --lan for both.
+        #[arg(
+            long,
+            help_heading = "Remote access (beta)",
+            conflicts_with = "http_addr"
+        )]
+        tailscale: bool,
+        /// With --tailscale: also serve HTTPS on this machine's MagicDNS name
+        /// via `tailscale serve --https=443` (only if 443 is unused there;
+        /// the mapping is removed again on exit). Needs HTTPS certificates
+        /// enabled in the tailnet. Implies --tailscale.
+        #[arg(
+            long,
+            help_heading = "Remote access (beta)",
+            conflicts_with = "http_addr"
+        )]
+        tailscale_https: bool,
+        /// Name shown on paired devices and in mDNS [default: hostname].
+        #[arg(long, value_name = "NAME", help_heading = "Remote access (beta)")]
+        remote_name: Option<String>,
+        /// With --lan: don't advertise this server via mDNS/DNS-SD.
+        #[arg(long, help_heading = "Remote access (beta)")]
+        no_mdns: bool,
+    },
+    /// Remote access (beta): pairing token and QR code for phones and other
+    /// devices (see `mullama serve --lan / --tailscale`).
+    Remote {
+        #[command(subcommand)]
+        action: RemoteAction,
     },
     #[command(alias = "tui")]
     Chat {
@@ -326,6 +370,30 @@ pub(crate) enum DaemonAction {
         lines: usize,
         #[arg(short, long)]
         follow: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum RemoteAction {
+    /// Show the remote-access token (created on first use), or rotate it.
+    Token {
+        /// Replace the token with a new one. Paired devices must pair again
+        /// and a running server keeps the old token until restarted.
+        #[arg(long)]
+        regenerate: bool,
+        /// mullama data directory (same as `serve --data-dir` / MULLAMA_HOME).
+        #[arg(long, value_name = "DIR")]
+        data_dir: Option<PathBuf>,
+    },
+    /// Show the pairing QR code and link of the running
+    /// `mullama serve --lan/--tailscale`.
+    Pair {
+        /// Print the pairing as JSON (uri, name, urls) instead of a QR code.
+        #[arg(long)]
+        json: bool,
+        /// mullama data directory (same as `serve --data-dir` / MULLAMA_HOME).
+        #[arg(long, value_name = "DIR")]
+        data_dir: Option<PathBuf>,
     },
 }
 
