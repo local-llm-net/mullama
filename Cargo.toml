@@ -57,7 +57,7 @@ parallel = ["rayon"]
 late-interaction = []
 tokio-runtime = ["tokio", "tokio-util"]
 use-mimalloc = ["mimalloc"]
-daemon = ["async", "tokio-runtime", "web", "nng", "ratatui", "crossterm", "clap", "reqwest", "indicatif", "urlencoding", "tokio-stream", "base64", "include_dir", "mime_guess", "tracing", "tracing-subscriber", "sled", "use-mimalloc", "zip"]
+daemon = ["async", "tokio-runtime", "web", "nng", "ratatui", "crossterm", "clap", "reqwest", "indicatif", "urlencoding", "tokio-stream", "base64", "include_dir", "mime_guess", "tracing", "tracing-subscriber", "sled", "use-mimalloc", "zip", "dep:qrcode", "dep:mdns-sd", "dep:if-addrs"]
 embedded-ui = ["include_dir", "mime_guess"]
 tls = ["axum-server"]
 windows-optimization = ["windows"]
@@ -148,6 +148,12 @@ zip = { version = "9", optional = true }
 
 # Base64 encoding/decoding (for image data URIs)
 base64 = { version = "0.22", optional = true }
+
+# Remote access (daemon): pairing QR codes, mDNS/DNS-SD advertising and
+# network interface discovery for `mullama serve --lan/--tailscale`.
+qrcode = { version = "0.14", default-features = false, optional = true }
+mdns-sd = { version = "0.22", default-features = false, optional = true }
+if-addrs = { version = "0.15", optional = true }
 
 # Embedded Web UI
 include_dir = { version = "0.7", optional = true }

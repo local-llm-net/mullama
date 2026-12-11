@@ -52,6 +52,7 @@ mod openai;
 mod protocol;
 pub mod provider;
 pub mod registry;
+pub mod remote;
 mod server;
 pub mod spawn;
 pub mod store;
