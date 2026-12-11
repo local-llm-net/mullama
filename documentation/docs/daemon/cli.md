@@ -90,7 +90,12 @@ mullama serve [OPTIONS]
 | `--mmproj <PATH>` | -- | Multimodal projector path (for vision models) |
 | `-s, --socket <ADDR>` | `ipc:///tmp/mullama.sock` | IPC socket address |
 | `-p, --http-port <PORT>` | `8080` | HTTP port (0 to disable HTTP) |
-| `--http-addr <ADDR>` | `0.0.0.0` | HTTP bind address |
+| `--http-addr <ADDR>` | `127.0.0.1` | HTTP bind address (alias `--host`) |
+| `--lan` | -- | Remote access (beta): listen on all interfaces, mDNS, token required. See [Remote Access](remote-access.md) |
+| `--tailscale` | -- | Remote access (beta): listen on the Tailscale IPs + `127.0.0.1`, token required |
+| `--tailscale-https` | -- | Also serve HTTPS on the MagicDNS name via `tailscale serve --https=443` |
+| `--remote-name <NAME>` | hostname | Display name for pairing and mDNS |
+| `--no-mdns` | -- | With `--lan`: don't advertise via mDNS |
 | `-g, --gpu-layers <N>` | `0` | Default GPU layers to offload |
 | `-c, --context-size <N>` | `4096` | Default context size (tokens) |
 | `-t, --threads <N>` | `num_cpus / 2` | CPU threads per model |
@@ -131,6 +136,21 @@ mullama serve --model qwen2.5:7b --context-size 32768 --threads 16
 
 !!! info "Foreground vs Background"
     `mullama serve` runs in the foreground and logs to stderr. Use `mullama daemon start` for background operation with log file output.
+
+---
+
+### `mullama remote` (beta)
+
+Pairing token and QR code for [remote access](remote-access.md).
+
+```bash
+mullama remote token                 # print the token (created on first use)
+mullama remote token --regenerate    # rotate it (restart serve, re-pair devices)
+mullama remote pair                  # QR code + pairing link of the running server
+mullama remote pair --json           # {"uri", "name", "urls"}
+```
+
+Both accept `--data-dir <DIR>` (same as `serve --data-dir` / `MULLAMA_HOME`).
 
 ---
 

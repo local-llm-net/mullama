@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **Remote access (beta)**: `mullama serve --lan` (all interfaces + mDNS/DNS-SD `_localllm._tcp`) and `--tailscale` (Tailscale IPs + loopback), combinable, with optional `--tailscale-https` (`tailscale serve --https=443`, only if 443 is free, removed again on exit). Both require a bearer token, generated once and persisted (0600) in `<data dir>/remote/token`. A startup banner shows the URLs and a pairing QR code/link (`localllm://pair?v=1&...`, the shared pairing spec v1). New `mullama remote token [--regenerate]` and `mullama remote pair [--json]` commands. Library: `mullama::daemon::remote`.
+
+### Changed
+- `GET /health` returns JSON (`status`, `kind`, `version`, `model_loaded`, `auth_required`) instead of plain `ok`, matching the documented response. It stays unauthenticated.
+- CLI errors print as `Error: <message>` instead of their debug form.
+- `daemon_config.json` is written with mode 0600 when it contains an API key.
+
+### Fixed
+- HTTP API key check: a key that differed from the configured one only by a multiple of 256 extra trailing bytes was accepted (the length difference was truncated to a byte). An empty configured key (e.g. `MULLAMA_API_KEY=""`) no longer matches an empty `Bearer` header. The `Bearer` scheme is now case-insensitive.
+
 ## [0.5.1] - 2026-12-03
 
 Release builds only: 0.5.0's release workflow failed on several platforms, so

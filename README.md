@@ -71,6 +71,24 @@ Coming from Ollama? The same verbs work — `run`, `pull`, `serve`, `list`, `ps`
 
 <sub>Screenshots: real output from the v0.5.1 Linux release binary running on CPU with Qwen2.5-0.5B-Instruct (Q4_K_M) — web UI served with `--port 4401`, terminal session with `--port 4411`. The chat view is shown at the top of this README.</sub>
 
+## Remote access & mobile companion (beta)
+
+You can use a mullama server from your phone (the mobile companion app) or any other device, over your LAN or over [Tailscale](https://tailscale.com):
+
+```bash
+mullama serve --lan --model llama3.2:1b                # same Wi-Fi / LAN, advertised via mDNS
+mullama serve --tailscale --model llama3.2:1b          # your tailnet, encrypted by WireGuard
+mullama serve --lan --tailscale --model llama3.2:1b    # both
+```
+
+Every request except `/health` needs a bearer token. mullama generates one on first use and keeps it in `~/.mullama/remote/token` (mode 0600), so paired devices keep working after a restart. Show it with `mullama remote token`, or rotate it with `--regenerate`. The startup banner prints the URLs and a pairing QR code (`localllm://pair?...`) to scan with the app. `mullama remote pair` shows the QR code again. `--tailscale-https` also fronts the server with HTTPS on its MagicDNS name via `tailscale serve`, and removes that mapping again on exit.
+
+> **LAN access is plain HTTP.** Prompts, replies and the token are unencrypted on the network. Prefer `--tailscale` on networks you don't fully trust.
+
+![mullama serve --lan --tailscale: the Remote access (beta) banner with LAN and Tailscale URLs, mDNS advertisement, token location, plain-HTTP warning and the pairing QR code](docs/images/remote-access.png)
+
+<sub>Real output with Qwen2.5-0.5B-Instruct. The token is a throwaway that was rotated afterwards. The Tailscale name and IP are replaced with placeholders (`devbox.example-tailnet.ts.net`, `100.101.102.103`) in the text and the QR code. Details: [Remote access docs](https://docs.local-llm.net/mullama/daemon/remote-access/).</sub>
+
 ## Quick start (library)
 
 Embed inference directly — no daemon, no HTTP, no separate process.
