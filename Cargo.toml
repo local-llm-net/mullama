@@ -16,6 +16,10 @@ readme = "README.md"
 keywords = ["llm", "llama", "gguf", "local-llm", "ollama"]
 categories = ["api-bindings", "science", "text-processing"]
 build = "build.rs"
+# Exposes DEP_MULLAMA_INCLUDE / DEP_MULLAMA_LIB_DIR to the build scripts of
+# direct dependents, so they can compile C/C++ code (e.g. whisper.cpp)
+# against the exact ggml this crate builds and links instead of a second copy.
+links = "mullama"
 include = [
     "/src/**/*",
     "/examples/**/*",

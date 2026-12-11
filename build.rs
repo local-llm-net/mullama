@@ -109,6 +109,16 @@ fn main() {
     // Build the C++ library using CMake
     let dst = build_llama_cpp(&llama_cpp_path);
 
+    // `links = "mullama"` metadata for dependents' build scripts
+    // (DEP_MULLAMA_INCLUDE, DEP_MULLAMA_LIB_DIR, DEP_MULLAMA_SHARED). Native
+    // code that uses ggml (whisper.cpp, stable-diffusion.cpp, ...) must be
+    // compiled against these headers and resolve its ggml_* symbols from
+    // this build: linking a second, statically built ggml into the same
+    // process makes the two copies interpose each other's symbols and crash.
+    println!("cargo:include={}", dst.join("include").display());
+    println!("cargo:lib_dir={}", dst.join("lib").display());
+    println!("cargo:shared={}", if shared_llama() { 1 } else { 0 });
+
     // C wrappers for helpers with by-value struct ABIs and for the C++
     // chat-template / tool-call code in llama.cpp's common library (shim/).
     build_shim(&llama_cpp_path, &dst);
