@@ -695,7 +695,7 @@ fn test_download_progress() {
             filename: "model.gguf".to_string(),
         },
         DownloadProgress {
-            downloaded: 1 * 1024 * 1024 * 1024,
+            downloaded: 1024 * 1024 * 1024,
             total: 4 * 1024 * 1024 * 1024,
             speed_bps: 50 * 1024 * 1024,
             eta_seconds: 60,

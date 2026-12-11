@@ -633,10 +633,12 @@ mod tests {
 
     #[test]
     fn test_speculative_stats() {
-        let mut stats = SpeculativeStats::default();
-        stats.total_tokens = 100;
-        stats.accepted_tokens = 80;
-        stats.speculation_rounds = 25;
+        let stats = SpeculativeStats {
+            total_tokens: 100,
+            accepted_tokens: 80,
+            speculation_rounds: 25,
+            ..Default::default()
+        };
 
         assert_eq!(stats.acceptance_rate(), 0.8);
         assert_eq!(stats.speedup_factor(), 4.0);

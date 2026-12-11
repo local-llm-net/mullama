@@ -290,8 +290,8 @@ async fn demonstrate_format_conversion_streaming(
     // Simulate audio format conversion during streaming
     println!("🎵 Simulating real-time format conversion...");
 
-    let sample_rates = vec![8000, 16000, 22050, 44100];
-    let formats = vec!["WAV", "MP3", "FLAC"];
+    let sample_rates = [8000, 16000, 22050, 44100];
+    let formats = ["WAV", "MP3", "FLAC"];
 
     for (i, (&sample_rate, format)) in sample_rates.iter().zip(formats.iter()).enumerate() {
         println!("   🔄 Converting to {} at {} Hz...", format, sample_rate);
@@ -452,7 +452,7 @@ async fn demonstrate_websocket_integration() -> Result<(), MullamaError> {
         // Simulate WebSocket message handling
         println!("📡 Simulating WebSocket audio messages...");
 
-        let message_types = vec![
+        let message_types = [
             "Audio chunk received",
             "Voice activity detected",
             "Processing complete",

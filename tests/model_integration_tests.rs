@@ -418,7 +418,6 @@ fn greedy_generate(
         penalize_nl: false,
         ignore_eos: false,
         seed: mullama::sys::LLAMA_DEFAULT_SEED,
-        ..Default::default()
     };
     let mut sampler = params.build_chain(model.clone()).expect("build sampler");
     let mut out = Vec::with_capacity(n);

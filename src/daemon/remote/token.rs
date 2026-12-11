@@ -168,7 +168,7 @@ mod tests {
         // "equal" when the shared prefix matches.
         let key = b"k".repeat(48);
         let mut longer = key.clone();
-        longer.extend(std::iter::repeat(b'x').take(256));
+        longer.extend(std::iter::repeat_n(b'x', 256));
         assert!(!constant_time_eq(&longer, &key));
         assert!(!constant_time_eq(&key, &longer));
     }

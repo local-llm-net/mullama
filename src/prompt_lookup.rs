@@ -352,11 +352,13 @@ mod tests {
 
     #[test]
     fn stats_acceptance_and_speedup() {
-        let mut s = PromptLookupStats::default();
-        s.rounds = 4;
-        s.drafted = 12;
-        s.accepted = 9;
-        s.emitted = 16;
+        let s = PromptLookupStats {
+            rounds: 4,
+            drafted: 12,
+            accepted: 9,
+            emitted: 16,
+            ..Default::default()
+        };
         assert!((s.acceptance_rate() - 0.75).abs() < 1e-6);
         assert!((s.tokens_per_pass() - 4.0).abs() < 1e-6);
     }

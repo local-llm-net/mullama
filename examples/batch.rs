@@ -29,9 +29,11 @@ fn main() -> Result<(), MullamaError> {
 
     // Example of context parameters for batch processing
     println!("Creating context parameters for batch processing...");
-    let mut ctx_params = ContextParams::default();
-    ctx_params.n_batch = 512; // Set batch size
-    ctx_params.n_ctx = 2048; // Set context size
+    let ctx_params = ContextParams {
+        n_batch: 512, // Set batch size
+        n_ctx: 2048,  // Set context size
+        ..Default::default()
+    };
     println!(" Context parameters configured");
     println!("   Batch size: {}", ctx_params.n_batch);
     println!("   Context size: {}", ctx_params.n_ctx);

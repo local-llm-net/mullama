@@ -760,6 +760,18 @@ pub mod presets {
     }
 }
 
+/// Escape `s` for an ECMAScript (std::regex) pattern.
+fn ecma_regex_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() * 2);
+    for c in s.chars() {
+        if "\\^$.|?*+()[]{}/".contains(c) {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -842,16 +854,4 @@ name ::= [A-Z] [a-z]+"#;
         let reparsed = Grammar::from_gbnf(&generated_gbnf).unwrap();
         assert_eq!(reparsed.rules.len(), grammar.rules.len());
     }
-}
-
-/// Escape `s` for an ECMAScript (std::regex) pattern.
-fn ecma_regex_escape(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() * 2);
-    for c in s.chars() {
-        if "\\^$.|?*+()[]{}/".contains(c) {
-            out.push('\\');
-        }
-        out.push(c);
-    }
-    out
 }

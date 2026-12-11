@@ -448,23 +448,18 @@ mod tests {
         };
         let preds = predict(&touched, 10, &read, &list);
         // server.rs itself excluded.
-        assert!(!preds
-            .iter()
-            .any(|c| c.path == PathBuf::from("src/server.rs")));
+        assert!(!preds.iter().any(|c| c.path == *"src/server.rs"));
         // session & kvstore got BOTH an import and sibling bump -> top two.
         let top2: HashSet<_> = preds.iter().take(2).map(|c| c.path.clone()).collect();
         assert!(top2.contains(&PathBuf::from("src/session.rs")));
         assert!(top2.contains(&PathBuf::from("src/kvstore.rs")));
         // import reason recorded for them.
-        let sess = preds
-            .iter()
-            .find(|c| c.path == PathBuf::from("src/session.rs"))
-            .unwrap();
+        let sess = preds.iter().find(|c| c.path == *"src/session.rs").unwrap();
         assert_eq!(sess.reason, PrefetchReason::Import);
         // unrelated.rs only got a sibling bump -> ranked below, but present.
         let unrel = preds
             .iter()
-            .find(|c| c.path == PathBuf::from("src/unrelated.rs"))
+            .find(|c| c.path == *"src/unrelated.rs")
             .unwrap();
         assert_eq!(unrel.reason, PrefetchReason::Sibling);
         assert!(sess.score > unrel.score);

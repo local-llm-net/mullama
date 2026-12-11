@@ -93,11 +93,11 @@ mod parameter_tests {
     fn test_model_params_default() {
         let params = ModelParams::default();
         assert_eq!(params.n_gpu_layers, 0);
-        assert_eq!(params.use_mmap, true);
-        assert_eq!(params.use_mlock, false);
-        assert_eq!(params.check_tensors, true);
-        assert_eq!(params.vocab_only, false);
-        assert_eq!(params.use_extra_bufts, false);
+        assert!(params.use_mmap);
+        assert!(!params.use_mlock);
+        assert!(params.check_tensors);
+        assert!(!params.vocab_only);
+        assert!(!params.use_extra_bufts);
         assert!(params.tensor_split.is_empty());
         assert!(params.kv_overrides.is_empty());
     }
@@ -111,14 +111,14 @@ mod parameter_tests {
         assert_eq!(params.n_seq_max, 1);
         assert!(params.n_threads > 0);
         assert!(params.n_threads_batch > 0);
-        assert_eq!(params.embeddings, false);
+        assert!(!params.embeddings);
         assert_eq!(
             params.flash_attn_type,
             mullama::sys::llama_flash_attn_type::LLAMA_FLASH_ATTN_TYPE_AUTO
         );
-        assert_eq!(params.offload_kqv, true);
-        assert_eq!(params.swa_full, true);
-        assert_eq!(params.kv_unified, false);
+        assert!(params.offload_kqv);
+        assert!(params.swa_full);
+        assert!(!params.kv_unified);
     }
 
     #[test]
@@ -133,18 +133,18 @@ mod parameter_tests {
         assert_eq!(params.penalty_freq, 0.0);
         assert_eq!(params.penalty_present, 0.0);
         assert_eq!(params.penalty_last_n, 64);
-        assert_eq!(params.penalize_nl, true);
-        assert_eq!(params.ignore_eos, false);
+        assert!(params.penalize_nl);
+        assert!(!params.ignore_eos);
         assert_eq!(params.seed, sys::LLAMA_DEFAULT_SEED);
     }
 
     #[test]
     fn test_sampler_chain_params() {
         let params = SamplerChainParams::default();
-        assert_eq!(params.no_perf, false);
+        assert!(!params.no_perf);
 
         let custom_params = SamplerChainParams { no_perf: true };
-        assert_eq!(custom_params.no_perf, true);
+        assert!(custom_params.no_perf);
     }
 
     #[test]
@@ -156,7 +156,7 @@ mod parameter_tests {
 
         let override_float = ModelKvOverride {
             key: "test_key".to_string(),
-            value: ModelKvOverrideValue::Float(3.14),
+            value: ModelKvOverrideValue::Float(2.5),
         };
 
         let override_bool = ModelKvOverride {

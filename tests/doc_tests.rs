@@ -366,8 +366,8 @@ mod feature_completeness_tests {
         assert_eq!(params.penalty_freq, 0.0);
         assert_eq!(params.penalty_present, 0.0);
         assert_eq!(params.penalty_last_n, 64);
-        assert_eq!(params.penalize_nl, true);
-        assert_eq!(params.ignore_eos, false);
+        assert!(params.penalize_nl);
+        assert!(!params.ignore_eos);
         assert_eq!(params.seed, sys::LLAMA_DEFAULT_SEED);
     }
 
@@ -396,11 +396,11 @@ mod feature_completeness_tests {
         assert_eq!(params.n_gpu_layers, 35);
         assert_eq!(params.main_gpu, 0);
         assert_eq!(params.tensor_split, vec![0.6, 0.4]);
-        assert_eq!(params.vocab_only, false);
-        assert_eq!(params.use_mmap, true);
-        assert_eq!(params.use_mlock, false);
-        assert_eq!(params.check_tensors, true);
-        assert_eq!(params.use_extra_bufts, false);
+        assert!(!params.vocab_only);
+        assert!(params.use_mmap);
+        assert!(!params.use_mlock);
+        assert!(params.check_tensors);
+        assert!(!params.use_extra_bufts);
         assert_eq!(params.kv_overrides.len(), 1);
     }
 
@@ -452,14 +452,14 @@ mod feature_completeness_tests {
         assert_eq!(params.yarn_beta_slow, 1.0);
         assert_eq!(params.yarn_orig_ctx, 0);
         assert_eq!(params.defrag_thold, -1.0);
-        assert_eq!(params.embeddings, false);
+        assert!(!params.embeddings);
         assert_eq!(
             params.flash_attn_type,
             sys::llama_flash_attn_type::LLAMA_FLASH_ATTN_TYPE_DISABLED
         );
-        assert_eq!(params.offload_kqv, true);
-        assert_eq!(params.swa_full, true);
-        assert_eq!(params.kv_unified, false);
+        assert!(params.offload_kqv);
+        assert!(params.swa_full);
+        assert!(!params.kv_unified);
     }
 
     #[test]

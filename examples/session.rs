@@ -32,8 +32,10 @@ fn main() -> Result<(), MullamaError> {
 
     // Example of context parameters for session management
     println!("Creating context parameters for session management...");
-    let mut ctx_params = ContextParams::default();
-    ctx_params.n_ctx = 4096; // Set context size for state management
+    let ctx_params = ContextParams {
+        n_ctx: 4096, // Set context size for state management
+        ..Default::default()
+    };
     println!(" Context parameters configured");
     println!("   Context size: {}", ctx_params.n_ctx);
 
