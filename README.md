@@ -1,10 +1,8 @@
 # Mullama — local LLM inference in Rust, with native bindings for Python, Node.js, Go, PHP, and C
 
 [![Crates.io](https://img.shields.io/crates/v/mullama)](https://crates.io/crates/mullama)
-[![PyPI](https://img.shields.io/pypi/v/mullama)](https://pypi.org/project/mullama/)
-[![npm](https://img.shields.io/npm/v/mullama)](https://www.npmjs.com/package/mullama)
 [![CI](https://img.shields.io/github/actions/workflow/status/local-llm-net/mullama/ci.yml?branch=main&label=CI)](https://github.com/local-llm-net/mullama/actions)
-[![Documentation](https://img.shields.io/badge/docs-www.local-llm.net-blue)](https://docs.local-llm.net/mullama/)
+[![Documentation](https://img.shields.io/badge/docs-docs.local--llm.net-blue)](https://docs.local-llm.net/mullama/)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **[Website](https://mullama.local-llm.net)** · **[Docs](https://docs.local-llm.net/mullama/)** · **[GitHub](https://github.com/local-llm-net/mullama)**
@@ -18,20 +16,31 @@ If you want to run a local LLM in your stack without an Ollama daemon, without s
 ## Install
 
 ```bash
-# One-liner (Linux/macOS)
+# Linux / macOS: installs the latest release binary to ~/.local/bin
 curl -fsSL https://mullama.local-llm.net/install.sh | sh
+# (same script, straight from GitHub)
+curl -fsSL https://raw.githubusercontent.com/local-llm-net/mullama/main/scripts/install.sh | sh
 
 # Windows (PowerShell)
 iwr -useb https://mullama.local-llm.net/install.ps1 | iex
 
-# Or via your language's package manager
-cargo add mullama                       # Rust
-pip install mullama                     # Python
-npm install mullama                     # Node.js / TypeScript
-go get github.com/local-llm-net/mullama      # Go
-composer require mullama/mullama        # PHP
-docker pull ghcr.io/local-llm-net/mullama    # Docker
+# Docker (serves on port 8080; use the <version>-cuda tag for NVIDIA GPUs)
+docker run -p 8080:8080 ghcr.io/local-llm-net/mullama
 ```
+
+Pre-built binaries for Linux, macOS and Windows (CPU, Vulkan and CUDA builds) and the C/FFI
+library are attached to every [GitHub release](https://github.com/local-llm-net/mullama/releases/latest).
+
+**As a library:**
+
+```bash
+cargo add mullama --git https://github.com/local-llm-net/mullama   # Rust (crates.io still has the older 0.3.0)
+```
+
+The Python, Node.js, Go and PHP bindings currently build from source — PyPI, npm and Packagist
+packages are not published yet. Each binding's README has the build steps:
+[Python](./bindings/python/README.md) · [Node.js](./bindings/node/README.md) ·
+[Go](./bindings/go/README.md) · [PHP](./bindings/php/README.md) · [C/C++ (FFI)](./bindings/ffi/README.md).
 
 ## Quick start (CLI)
 
@@ -39,14 +48,26 @@ docker pull ghcr.io/local-llm-net/mullama    # Docker
 # Run a model — daemon auto-starts in the background
 mullama run llama3.2:1b "What is the capital of France?"
 
-# Interactive chat
+# Interactive chat in the terminal (TUI)
 mullama chat
 
-# Start an OpenAI-compatible HTTP server on port 11434
+# Start the server on http://localhost:8080 — OpenAI, Anthropic and Ollama-style APIs, web UI at /ui
 mullama serve --model llama3.2:1b
 ```
 
-Coming from Ollama? Your commands work unchanged — `run`, `pull`, `serve`, `list`, `ps`, `create`, `show`, `rm`, `cp`. Your Modelfiles work unchanged too.
+Coming from Ollama? The same verbs work — `run`, `pull`, `serve`, `list`, `ps`, `create`, `show`, `rm`, `cp` — and so do your Modelfiles. Mullama listens on port 8080 by default; run `mullama serve --port 11434` if your clients expect Ollama's port.
+
+![Terminal session: mullama run answering a prompt with token stats, mullama ps listing two loaded models, and curl calls to the OpenAI-compatible /v1/chat/completions and Anthropic-compatible /v1/messages endpoints](docs/images/cli-and-api.png)
+
+## Web UI
+
+`mullama serve` also serves a web UI at `http://localhost:8080/ui/` — a dashboard, model management (load, unload, pull), a chat interface and an API playground.
+
+![Mullama web UI chat view: a conversation with a locally loaded Qwen2.5 0.5B model answering a question about commit messages](docs/images/web-ui-chat.png)
+
+![Mullama web UI models page: one downloaded and active model plus a grid of one-click starter models such as Llama 3.2, Phi-3 Mini and DeepSeek R1](docs/images/web-ui-models.png)
+
+<sub>Screenshots: the v0.5.1 Linux release binary running on CPU with Qwen2.5-0.5B-Instruct (Q4_K_M), started with `--port 4401`.</sub>
 
 ## Quick start (library)
 
@@ -55,11 +76,13 @@ Embed inference directly — no daemon, no HTTP, no separate process.
 **Rust:**
 
 ```rust
-use mullama::{Model, Context, ContextParams};
+use mullama::{Context, ContextParams, Model};
+use std::sync::Arc;
 
-let model = Model::load("llama3.2-1b.gguf")?;
-let mut ctx = Context::new(&model, ContextParams::default())?;
-let response = ctx.generate("Hello, AI!", 256)?;
+let model = Arc::new(Model::load("llama3.2-1b.gguf")?);
+let mut ctx = Context::new(model.clone(), ContextParams::default())?;
+let tokens = model.tokenize("Hello, AI!", true, false)?;
+let response = ctx.generate(&tokens, 256)?;
 println!("{response}");
 ```
 
@@ -75,7 +98,7 @@ print(ctx.generate("Hello, AI!"))
 **Node.js:**
 
 ```javascript
-const { Model, Context } = require("mullama");
+const { JsModel: Model, JsContext: Context } = require("mullama");
 const model = Model.load("llama3.2-1b.gguf", { nGpuLayers: 32 });
 const ctx = new Context(model, { nCtx: 4096 });
 console.log(ctx.generate("Hello, AI!"));
@@ -85,7 +108,7 @@ console.log(ctx.generate("Hello, AI!"));
 
 ```go
 import "github.com/local-llm-net/mullama"
-model, _ := mullama.LoadModel("llama3.2-1b.gguf", &mullama.ModelParams{NGpuLayers: 32})
+model, _ := mullama.LoadModel("llama3.2-1b.gguf", &mullama.ModelParams{NGPULayers: 32})
 ctx, _ := mullama.NewContext(model, &mullama.ContextParams{NCtx: 4096})
 response, _ := ctx.Generate("Hello, AI!", 256, nil)
 ```
@@ -123,26 +146,23 @@ Anything else in GGUF format works via `hf:owner/repo` (e.g. `hf:bartowski/Llama
 | | |
 |:--|:--|
 | **Native bindings for 6 languages** | Rust, Python, Node.js, Go, PHP, C/C++ — call models directly, no HTTP round-trips, no Python subprocess from your Node app |
-| **Drop-in Ollama replacement** | Same CLI verbs, same Modelfile format, same model registry, same port (11434) |
-| **OpenAI + Anthropic API compatible** | Use your existing OpenAI SDK, LangChain, LlamaIndex, or Anthropic SDK against `localhost:11434` |
+| **Drop-in Ollama replacement** | Same CLI verbs, same Modelfile format, Ollama-style `/api/*` endpoints, can pull from the Ollama registry |
+| **OpenAI + Anthropic API compatible** | Use your existing OpenAI SDK, LangChain, LlamaIndex, or Anthropic SDK against `localhost:8080` |
 | **Embed in any app** | Run inference in-process — no separate daemon, no orchestration |
-| **7 GPU backends** | CUDA, Metal (Apple Silicon), ROCm, Vulkan, OpenCL, SYCL (Intel Arc), RPC |
-| **Multimodal** | Text, image (LLaVA, Moondream), and real-time audio with voice activity detection |
-| **Built-in Web UI and TUI** | Chat interface, model management, and API playground |
+| **GPU acceleration** | CUDA, Metal (Apple Silicon), ROCm, Vulkan, OpenCL, SYCL (Intel Arc), plus RPC for distributed inference |
+| **Multimodal** | Text, image (LLaVA, Moondream), and real-time audio capture with voice activity detection |
+| **Built-in Web UI and TUI** | Dashboard, chat, model management and API playground in the browser; terminal chat with `mullama chat` |
 
 ## How Mullama compares
 
 | | Mullama | Ollama | llama.cpp | llama-cpp-python | vLLM |
 |---|:-:|:-:|:-:|:-:|:-:|
-| GGUF models | ✓ | ✓ | ✓ | ✓ | ✗ (uses safetensors) |
-| Native language bindings | **6** | HTTP only | C/C++ only | Python only | Python only |
-| Embed in-process (no daemon) | ✓ | ✗ | ✓ | ✓ | ✗ |
-| OpenAI-compatible API | ✓ | ✓ | partial | ✗ | ✓ |
-| Anthropic-compatible API | ✓ | ✗ | ✗ | ✗ | ✗ |
-| Ollama Modelfile compatible | ✓ | ✓ | ✗ | ✗ | ✗ |
-| Built-in Web UI / TUI | ✓ | ✗ (third-party) | ✗ | ✗ | ✗ |
-| GPU backends | 7 | 4 | 7 | 4 | CUDA |
-| Multimodal (vision + audio) | ✓ | partial | ✓ | partial | ✗ |
+| GGUF models | ✓ | ✓ | ✓ | ✓ | experimental |
+| In-process language bindings | **Rust, Python, Node.js, Go, PHP, C** | ✗ (HTTP API) | C/C++ | Python | Python |
+| Ollama CLI verbs + Modelfiles | ✓ | ✓ | ✗ | ✗ | ✗ |
+| OpenAI-compatible server | ✓ | ✓ | ✓ (`llama-server`) | ✓ (`llama_cpp.server`) | ✓ |
+| Anthropic Messages API | ✓ | ✓ | ✓ (`llama-server`) | ✗ | ✓ |
+| Built-in web UI | ✓ | ✗ (desktop app only) | ✓ (`llama-server`) | ✗ | ✗ |
 
 [Full comparison](https://docs.local-llm.net/mullama/comparison/vs-ollama/) · [Migration guide from Ollama](https://docs.local-llm.net/mullama/comparison/migration-from-ollama/)
 
@@ -150,8 +170,8 @@ Anything else in GGUF format works via `hf:owner/repo` (e.g. `hf:bartowski/Llama
 
 - **Chatbots and assistants** — streaming responses, multi-turn context, custom system prompts.
 - **RAG pipelines** — built-in embeddings (BGE, Nomic), ColBERT-style late interaction, and grammar-constrained JSON output.
-- **Voice assistants** — real-time audio capture with voice activity detection, speech-to-text, streaming LLM responses.
-- **Production API servers** — OpenAI-compatible endpoints with SSE streaming, per-model resource limits, LRU model eviction, Prometheus metrics.
+- **Voice pipelines** — real-time audio capture with voice activity detection and streaming LLM responses (bring your own speech-to-text).
+- **Production API servers** — OpenAI-compatible endpoints with SSE streaming, API keys, rate and resource limits, memory-pressure-aware LRU eviction, Prometheus metrics at `/metrics`.
 - **Edge deployments** — embed a quantized model directly in your app; no network dependency, no daemon.
 - **Batch processing** — parallel inference across documents with work-stealing scheduling (`parallel` feature).
 - **Local AI in Electron / Tauri / mobile** — link the static C ABI library directly into your desktop app.
@@ -174,11 +194,11 @@ Set the environment variable for your hardware before building (details in [BUIL
 
 ### Is Mullama a drop-in replacement for Ollama?
 
-Yes for the CLI, Modelfile format, model registry, and HTTP port (11434). The OpenAI-compatible API matches Ollama's. The Anthropic-compatible API is a Mullama addition that Ollama doesn't have. Existing Ollama Modelfiles work unchanged; existing client code pointed at `localhost:11434` works unchanged.
+Largely. The CLI verbs, the Modelfile format and the Ollama-style HTTP endpoints (`/api/generate`, `/api/chat`, `/api/tags`, `/api/embeddings`, ...) match, and models can be pulled from the Ollama registry. The one thing to change is the port: Mullama listens on 8080 by default, so start it with `mullama serve --port 11434` and client code pointed at `localhost:11434` works unchanged. Mullama also serves OpenAI- and Anthropic-compatible APIs and a web UI from the same port.
 
 ### How is Mullama different from `llama.cpp`?
 
-Mullama uses `llama.cpp` as its inference engine — it's the same numerical kernel. What Mullama adds: a safe Rust API on top of the C++ library, six language bindings, an Ollama-compatible daemon with OpenAI/Anthropic HTTP APIs, model registry resolution, Modelfile parser, embedded Web UI, multimodal pipeline, streaming audio with VAD, and production features (per-model resource limits, LRU eviction, persistent stats via sled, Prometheus metrics).
+Mullama uses `llama.cpp` as its inference engine — it's the same numerical kernel. What Mullama adds: a safe Rust API on top of the C library, six language bindings, an Ollama-compatible daemon and CLI, model registry resolution (short aliases, Hugging Face, Ollama registry), a Modelfile parser, the embedded web UI and TUI, a multimodal pipeline, streaming audio with VAD, and production features (resource limits, LRU eviction, persistent stats via sled, Prometheus metrics).
 
 ### Does Mullama require a GPU?
 
@@ -186,11 +206,11 @@ No. CPU inference works out of the box. GPU acceleration is optional and gated b
 
 ### Can I use the OpenAI Python SDK / LangChain / LlamaIndex with Mullama?
 
-Yes. Point any OpenAI-compatible client at `http://localhost:11434/v1`. LangChain's `ChatOpenAI`, LlamaIndex's `OpenAILike`, and the official `openai` SDK all work without modification.
+Yes. Point any OpenAI-compatible client at `http://localhost:8080/v1`. LangChain's `ChatOpenAI`, LlamaIndex's `OpenAILike`, and the official `openai` SDK all work without modification.
 
 ### Does Mullama support function calling / tool use?
 
-Yes for OpenAI-style `tools` in the chat completion API, and for grammar-constrained JSON output via the underlying `llama.cpp` grammar feature. See the [tool calling guide](https://docs.local-llm.net/mullama/api/tool-calling/).
+Yes for OpenAI-style `tools` in the chat completion API, for models whose Modelfile sets a `TOOLFORMAT`, and for grammar-constrained JSON output via the underlying `llama.cpp` grammar feature. See [function/tool calling](https://docs.local-llm.net/mullama/daemon/openai-api/#functiontool-calling).
 
 ### What's the license?
 
@@ -228,7 +248,7 @@ MIT — see [LICENSE](LICENSE).
 
 ## Part of the local-llm.net stack
 
-**[local-llm.net](https://www.local-llm.net)** builds open-source LLM inference for every language and every device — *LLM inference, everywhere.* This project is one of six:
+**[local-llm.net](https://www.local-llm.net)** builds open-source LLM inference for every language and every device — *LLM inference, everywhere.* This project is one of nine:
 
 | Project | Language | What it does |
 |---|---|---|
