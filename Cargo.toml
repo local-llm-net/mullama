@@ -125,7 +125,7 @@ imageproc = { version = "0.26", optional = true }
 ffmpeg-sys-next = { version = "6.0", path = "vendor/ffmpeg-sys-next", default-features = false, features = ["avcodec", "avformat", "swscale"], optional = true }
 
 # Real-time audio streaming
-ringbuf = { version = "0.3", optional = true }
+ringbuf = { version = "0.6", optional = true }
 
 # Daemon and TUI
 nng = { version = "1.0", optional = true }
