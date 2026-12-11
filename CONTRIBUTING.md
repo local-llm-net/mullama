@@ -424,7 +424,7 @@ For new features, please:
 - **💬 Discussions**: [GitHub Discussions](https://github.com/local-llm-net/mullama/discussions)
 - **🐛 Issues**: [GitHub Issues](https://github.com/local-llm-net/mullama/issues)
 - **📚 Documentation**: [docs.local-llm.net/mullama](https://docs.local-llm.net/mullama)
-- **📧 Email**: support@www.local-llm.net
+- **📧 Email**: contact@local-llm.net
 
 ## 🎉 Recognition
 

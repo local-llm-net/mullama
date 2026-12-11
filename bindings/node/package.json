@@ -62,7 +62,7 @@
     "native",
     "napi"
   ],
-  "author": "local-llm.net <support@www.local-llm.net>",
+  "author": "local-llm.net <contact@local-llm.net>",
   "license": "MIT",
   "homepage": "https://docs.local-llm.net/mullama/bindings/nodejs/",
   "bugs": {
