@@ -613,6 +613,13 @@ fn build_llama_cpp(llama_cpp_path: &PathBuf) -> PathBuf {
         cmake_config.define("GGML_BACKEND_SHARED", "ON");
         cmake_config.define("GGML_CPU_ALL_VARIANTS", "ON");
         cmake_config.define("GGML_SCHED_MAX_COPIES", "4");
+        // Installed libraries find each other next to themselves
+        // (RUNPATH $ORIGIN): libllama -> libggml, and the dlopen'ed
+        // libggml-cpu-<isa>.so variants -> libggml-base. Without it the
+        // copies in target/<profile>/ only resolve through the executable's
+        // rpath, and AppImage tooling (linuxdeploy) refuses to bundle them.
+        cmake_config.define("CMAKE_INSTALL_RPATH", "$ORIGIN");
+        cmake_config.define("CMAKE_INSTALL_RPATH_USE_LINK_PATH", "OFF");
     } else {
         // Explicitly OFF so a CMake cache left by a shared build (same
         // OUT_DIR, different env) doesn't keep them on.
