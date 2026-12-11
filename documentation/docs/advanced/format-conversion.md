@@ -28,18 +28,21 @@ The format conversion module provides:
 
 !!! warning "FFmpeg Required for Audio Conversion"
     Audio format conversion depends on FFmpeg libraries. Install them before building.
+    It currently needs **FFmpeg 6.x or older** (the bundled `ffmpeg-sys-next` 6.1
+    bindings): FFmpeg 7/8, as shipped by Ubuntu 26.04 and current Homebrew, isn't
+    supported yet. Ubuntu 24.04's packages work; on macOS use `brew install ffmpeg@6`.
 
 === "Linux (Ubuntu/Debian)"
 
     ```bash
-    sudo apt install -y ffmpeg libavcodec-dev libavformat-dev libavutil-dev
+    sudo apt install -y ffmpeg libavcodec-dev libavformat-dev libavutil-dev libswscale-dev
     sudo apt install -y libpng-dev libjpeg-dev libtiff-dev libwebp-dev
     ```
 
 === "macOS"
 
     ```bash
-    brew install ffmpeg libpng jpeg webp
+    brew install ffmpeg@6 libpng jpeg webp
     ```
 
 === "Windows"

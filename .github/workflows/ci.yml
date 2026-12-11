@@ -18,9 +18,12 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Linux jobs are pinned to ubuntu-24.04 (FFmpeg 6.1): the vendored
+  # ffmpeg-sys-next 6.1 behind the `format-conversion` feature doesn't support
+  # FFmpeg 7/8, which ubuntu-latest (26.04, FFmpeg 8) ships.
   fmt:
     name: Format
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -33,7 +36,7 @@ jobs:
 
   clippy:
     name: Clippy
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,7 +62,7 @@ jobs:
 
   test:
     name: Test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -142,7 +145,7 @@ jobs:
 
   smoke-bindings:
     name: Smoke build bindings
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -186,7 +189,7 @@ jobs:
 
   daemon-ui:
     name: Daemon with embedded UI
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -222,7 +225,7 @@ jobs:
 
   docker-smoke:
     name: Docker build smoke
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:

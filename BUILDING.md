@@ -172,7 +172,7 @@ directory without `cargo clean`.
 | `cuda` | NVIDIA CUDA backend | same as `LLAMA_CUDA=1`; needs the CUDA toolkit (`nvcc`) |
 | `rocm`, `sycl`, `rpc` | ROCm / SYCL / RPC backends | same as `LLAMA_HIPBLAS` / `LLAMA_SYCL` / `LLAMA_RPC` |
 | `async`, `streaming`, `web`, `websockets`, `parallel` | library integrations | pure Rust |
-| `multimodal`, `streaming-audio`, `format-conversion` | image/audio pipeline | Linux needs the audio/FFmpeg packages above; `format-conversion` needs FFmpeg dev libraries on every OS |
+| `multimodal`, `streaming-audio`, `format-conversion` | image/audio pipeline | Linux needs the audio/FFmpeg packages above; `format-conversion` needs FFmpeg **6.x or older** dev libraries on every OS (FFmpeg 7/8, e.g. Ubuntu 26.04 or current Homebrew, isn't supported yet; use Ubuntu 24.04 or `brew install ffmpeg@6`) |
 | `full` | everything above except the GPU backends | used by Linux CI |
 
 There is no `metal` feature: Metal is chosen automatically on Apple Silicon or with `LLAMA_METAL=1`.
