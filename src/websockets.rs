@@ -16,7 +16,9 @@
 //! ## Example
 //!
 //! ```rust,no_run
-//! use mullama::websockets::{WebSocketServer, WebSocketConfig, MessageHandler};
+//! use mullama::websockets::{WebSocketServer, WebSocketConfig};
+//! use mullama::AsyncModel;
+//! use std::sync::Arc;
 //!
 //! #[tokio::main]
 //! async fn main() -> Result<(), mullama::MullamaError> {
@@ -25,8 +27,9 @@
 //!         .enable_audio()
 //!         .max_connections(100);
 //!
+//!     let model = Arc::new(AsyncModel::load("path/to/model.gguf").await?);
 //!     let server = WebSocketServer::new(config)
-//!         .with_handler(MessageHandler::new())
+//!         .with_model(model)
 //!         .build()
 //!         .await?;
 //!

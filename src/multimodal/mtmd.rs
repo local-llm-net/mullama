@@ -28,8 +28,11 @@ impl Bitmap {
     ///
     /// # Example
     /// ```rust
+    /// use mullama::Bitmap;
+    ///
     /// let rgb_data = vec![255u8; 224 * 224 * 3]; // White 224x224 image
     /// let bitmap = Bitmap::from_image(224, 224, &rgb_data)?;
+    /// # Ok::<(), mullama::MullamaError>(())
     /// ```
     pub fn from_image(width: u32, height: u32, data: &[u8]) -> Result<Self, MullamaError> {
         let expected_len = (width * height * 3) as usize;
@@ -60,8 +63,11 @@ impl Bitmap {
     ///
     /// # Example
     /// ```rust
+    /// use mullama::Bitmap;
+    ///
     /// let samples = vec![0.0f32; 16000]; // 1 second of silence at 16kHz
     /// let bitmap = Bitmap::from_audio(&samples)?;
+    /// # Ok::<(), mullama::MullamaError>(())
     /// ```
     pub fn from_audio(samples: &[f32]) -> Result<Self, MullamaError> {
         if samples.is_empty() {
@@ -357,20 +363,21 @@ impl MtmdParams {
 /// This is the main interface for processing multimodal inputs with llama.cpp models.
 ///
 /// # Example
-/// ```rust
-/// use mullama::{Model, MtmdContext, Bitmap, MtmdParams};
+/// ```rust,no_run
+/// use mullama::{Model, MtmdContext, MtmdParams};
 /// use std::sync::Arc;
 ///
 /// let model = Arc::new(Model::load("llava-model.gguf")?);
 /// let mut mtmd = MtmdContext::new("llava-mmproj.gguf", &model, MtmdParams::default())?;
 ///
 /// // Load an image
-/// let image = Bitmap::from_file(&mtmd, "test.jpg")?;
+/// let image = mtmd.bitmap_from_file("test.jpg")?;
 ///
 /// // Tokenize prompt with image
 /// let chunks = mtmd.tokenize("Describe this image: <__media__>", &[&image])?;
 ///
 /// // Evaluate in context and generate...
+/// # Ok::<(), mullama::MullamaError>(())
 /// ```
 pub struct MtmdContext {
     ptr: *mut sys::mtmd_context,

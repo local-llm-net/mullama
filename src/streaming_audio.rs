@@ -34,7 +34,7 @@
 //!     let mut processor = StreamingAudioProcessor::new(config)?;
 //!
 //!     // Start live audio capture
-//!     let audio_stream = processor.start_capture().await?;
+//!     let mut audio_stream = processor.start_capture().await?;
 //!
 //!     // Process audio in real-time
 //!     while let Some(audio_chunk) = audio_stream.next().await {

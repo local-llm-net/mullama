@@ -111,18 +111,20 @@ impl SpeculativeDecoder {
     /// * `config` - Configuration parameters
     ///
     /// # Example
-    /// ```rust
+    /// ```rust,no_run
     /// use mullama::speculative::{SpeculativeDecoder, SpeculativeConfig};
-    /// use mullama::{Model, ContextParams};
+    /// use mullama::Model;
+    /// use std::sync::Arc;
     ///
-    /// let target_model = Model::from_file("large_model.gguf")?;
-    /// let draft_model = Model::from_file("small_model.gguf")?;
+    /// let target_model = Arc::new(Model::load("large_model.gguf")?);
+    /// let draft_model = Arc::new(Model::load("small_model.gguf")?);
     ///
     /// let config = SpeculativeConfig::default()
     ///     .with_lookahead_tokens(4)
     ///     .with_acceptance_threshold(0.8);
     ///
     /// let decoder = SpeculativeDecoder::new(target_model, draft_model, config)?;
+    /// # Ok::<(), mullama::MullamaError>(())
     /// ```
     pub fn new(
         target_model: Arc<Model>,

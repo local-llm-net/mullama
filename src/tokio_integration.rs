@@ -16,15 +16,18 @@
 //!
 //! ```rust,no_run
 //! use mullama::tokio_integration::{MullamaRuntime, TaskManager, ModelPool};
+//! use std::sync::Arc;
 //!
 //! #[tokio::main]
 //! async fn main() -> Result<(), mullama::MullamaError> {
 //!     // Create managed runtime
-//!     let runtime = MullamaRuntime::new()
-//!         .worker_threads(8)
-//!         .max_blocking_threads(16)
-//!         .enable_all()
-//!         .build()?;
+//!     let runtime = Arc::new(
+//!         MullamaRuntime::new()
+//!             .worker_threads(8)
+//!             .max_blocking_threads(16)
+//!             .enable_all()
+//!             .build()?,
+//!     );
 //!
 //!     // Create model pool
 //!     let pool = ModelPool::new()
@@ -33,7 +36,7 @@
 //!         .build(&runtime).await?;
 //!
 //!     // Spawn coordinated tasks
-//!     let task_manager = TaskManager::new(&runtime);
+//!     let mut task_manager = TaskManager::new(&runtime);
 //!     task_manager.spawn_generation_worker().await?;
 //!
 //!     Ok(())

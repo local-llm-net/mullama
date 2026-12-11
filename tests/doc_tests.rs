@@ -514,8 +514,8 @@ mod version_compatibility_tests {
     #[test]
     fn test_version_constants() {
         // Test that version constants are defined
-        assert_eq!(LLAMA_SESSION_VERSION, 9);
-        assert_eq!(LLAMA_STATE_SEQ_VERSION, 2);
+        assert_eq!(LLAMA_SESSION_VERSION, 11);
+        assert_eq!(LLAMA_STATE_SEQ_VERSION, 4);
 
         // Test other important constants
         assert_eq!(LLAMA_TOKEN_NULL, -1);

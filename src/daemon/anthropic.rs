@@ -5,7 +5,7 @@
 //!
 //! ## Endpoint
 //!
-//! ```
+//! ```text
 //! POST /v1/messages
 //! ```
 //!

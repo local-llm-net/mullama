@@ -44,8 +44,8 @@ mod ffi_tests {
         // Test that constants are defined correctly
         assert_eq!(sys::LLAMA_TOKEN_NULL, -1);
         assert_eq!(sys::LLAMA_DEFAULT_SEED, 0xFFFFFFFF);
-        assert_eq!(sys::LLAMA_SESSION_VERSION, 9);
-        assert_eq!(sys::LLAMA_STATE_SEQ_VERSION, 2);
+        assert_eq!(sys::LLAMA_SESSION_VERSION, 11);
+        assert_eq!(sys::LLAMA_STATE_SEQ_VERSION, 4);
     }
 
     #[test]
