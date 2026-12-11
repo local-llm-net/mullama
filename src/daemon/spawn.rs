@@ -102,6 +102,11 @@ impl SpawnConfig {
         std::fs::create_dir_all(&dir).map_err(|e| format!("Failed to create config dir: {}", e))?;
         let json = serde_json::to_string_pretty(self)
             .map_err(|e| format!("Failed to serialize config: {}", e))?;
+        if self.api_key.is_some() {
+            // Holds a credential: keep it owner-only.
+            return super::remote::token::write_private_file(&Self::config_path(), json.as_bytes())
+                .map_err(|e| format!("Failed to write config: {}", e));
+        }
         std::fs::write(Self::config_path(), json)
             .map_err(|e| format!("Failed to write config: {}", e))
     }
