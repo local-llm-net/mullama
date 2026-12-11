@@ -45,7 +45,7 @@ jobs:
           sudo apt-get install -y \
             libasound2-dev libpulse-dev libflac-dev libvorbis-dev libopus-dev \
             libpng-dev libjpeg-dev libtiff-dev libwebp-dev \
-            ffmpeg libavcodec-dev libavformat-dev libavutil-dev \
+            ffmpeg libavcodec-dev libavformat-dev libavutil-dev libswscale-dev \
             libclang-dev
 
       - uses: dtolnay/rust-toolchain@stable
@@ -71,7 +71,7 @@ jobs:
           sudo apt-get install -y \
             libasound2-dev libpulse-dev libflac-dev libvorbis-dev libopus-dev \
             libpng-dev libjpeg-dev libtiff-dev libwebp-dev \
-            ffmpeg libavcodec-dev libavformat-dev libavutil-dev \
+            ffmpeg libavcodec-dev libavformat-dev libavutil-dev libswscale-dev \
             libclang-dev
 
       - uses: dtolnay/rust-toolchain@stable
@@ -154,7 +154,7 @@ jobs:
           sudo apt-get install -y \
             libasound2-dev libpulse-dev libflac-dev libvorbis-dev libopus-dev \
             libpng-dev libjpeg-dev libtiff-dev libwebp-dev \
-            ffmpeg libavcodec-dev libavformat-dev libavutil-dev \
+            ffmpeg libavcodec-dev libavformat-dev libavutil-dev libswscale-dev \
             libclang-dev
 
       - uses: dtolnay/rust-toolchain@stable
@@ -198,7 +198,7 @@ jobs:
           sudo apt-get install -y \
             libasound2-dev libpulse-dev libflac-dev libvorbis-dev libopus-dev \
             libpng-dev libjpeg-dev libtiff-dev libwebp-dev \
-            ffmpeg libavcodec-dev libavformat-dev libavutil-dev \
+            ffmpeg libavcodec-dev libavformat-dev libavutil-dev libswscale-dev \
             libclang-dev
 
       - uses: dtolnay/rust-toolchain@stable
