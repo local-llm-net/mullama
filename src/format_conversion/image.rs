@@ -43,6 +43,13 @@ pub struct ImageConverterConfig {
 }
 
 #[cfg(feature = "format-conversion")]
+impl Default for ImageConverter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(feature = "format-conversion")]
 impl ImageConverter {
     /// Create a new image converter
     pub fn new() -> Self {

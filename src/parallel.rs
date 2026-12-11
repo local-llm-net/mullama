@@ -59,6 +59,7 @@ pub struct ParallelProcessor {
 #[cfg(feature = "parallel")]
 impl ParallelProcessor {
     /// Create a new parallel processor
+    #[allow(clippy::new_ret_no_self)]
     pub fn new(model: Arc<Model>) -> ParallelProcessorBuilder {
         ParallelProcessorBuilder::new(model)
     }
@@ -169,10 +170,8 @@ impl ParallelProcessor {
                     results.map(|vecs| vecs.into_iter().flatten().collect())
                 }),
                 None => {
-                    let results: Result<Vec<Vec<R>>, MullamaError> = data
-                        .par_chunks(chunk_size)
-                        .map(|chunk| processor(chunk))
-                        .collect();
+                    let results: Result<Vec<Vec<R>>, MullamaError> =
+                        data.par_chunks(chunk_size).map(&processor).collect();
 
                     results.map(|vecs| vecs.into_iter().flatten().collect())
                 }
@@ -190,7 +189,7 @@ impl ParallelProcessor {
                 .thread_pool
                 .as_ref()
                 .map(|pool| pool.current_num_threads())
-                .unwrap_or_else(|| rayon::current_num_threads()),
+                .unwrap_or_else(rayon::current_num_threads),
             has_custom_pool: self.thread_pool.is_some(),
             config: self.config.clone(),
         }
@@ -204,9 +203,11 @@ impl ParallelProcessor {
         let start_time = Instant::now();
 
         // Create context (this would need thread-local storage in real implementation)
-        let mut _ctx_params = ContextParams::default();
-        _ctx_params.n_ctx = config.context_size;
-        _ctx_params.n_threads = 1; // Single thread per generation task
+        let _ctx_params = ContextParams {
+            n_ctx: config.context_size,
+            n_threads: 1, // Single thread per generation task
+            ..Default::default()
+        };
 
         // Note: In real implementation, we'd need thread-safe context creation
         // For now, this is a simplified placeholder
@@ -343,6 +344,12 @@ impl ThreadPoolConfig {
     }
 }
 
+impl Default for ThreadPoolConfig {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Processor configuration
 #[cfg(feature = "parallel")]
 #[derive(Debug, Clone)]
@@ -423,8 +430,7 @@ pub mod data_processing {
             .par_iter()
             .map(|text| {
                 text.trim()
-                    .replace('\n', " ")
-                    .replace('\t', " ")
+                    .replace(['\n', '\t'], " ")
                     .split_whitespace()
                     .collect::<Vec<_>>()
                     .join(" ")
@@ -477,6 +483,10 @@ pub mod data_processing {
 pub mod patterns {
     use super::*;
 
+    /// A stage of [`parallel_pipeline`].
+    pub type PipelineStage<T, R> =
+        Box<dyn Fn(Vec<T>) -> Result<Vec<R>, MullamaError> + Send + Sync>;
+
     /// Map-reduce pattern for parallel processing
     pub fn parallel_map_reduce<T, R, MapF, ReduceF>(
         data: &[T],
@@ -490,10 +500,8 @@ pub mod patterns {
         MapF: Fn(&[T]) -> Result<R, MullamaError> + Sync + Send,
         ReduceF: Fn(R, R) -> R,
     {
-        let results: Result<Vec<R>, MullamaError> = data
-            .par_chunks(chunk_size)
-            .map(|chunk| map_fn(chunk))
-            .collect();
+        let results: Result<Vec<R>, MullamaError> =
+            data.par_chunks(chunk_size).map(map_fn).collect();
 
         let results = results?;
 
@@ -507,7 +515,7 @@ pub mod patterns {
     /// Pipeline pattern for sequential stages with parallel processing
     pub fn parallel_pipeline<T, R>(
         _data: Vec<T>,
-        _stages: Vec<Box<dyn Fn(Vec<T>) -> Result<Vec<R>, MullamaError> + Send + Sync>>,
+        _stages: Vec<PipelineStage<T, R>>,
     ) -> Result<Vec<R>, MullamaError>
     where
         T: Send + 'static,
@@ -596,10 +604,8 @@ pub mod optimization {
             .min(data.len() / rayon::current_num_threads())
             .max(1);
 
-        let results: Result<Vec<Vec<R>>, MullamaError> = data
-            .par_chunks(chunk_size)
-            .map(|chunk| processor(chunk))
-            .collect();
+        let results: Result<Vec<Vec<R>>, MullamaError> =
+            data.par_chunks(chunk_size).map(processor).collect();
 
         results.map(|vecs| vecs.into_iter().flatten().collect())
     }

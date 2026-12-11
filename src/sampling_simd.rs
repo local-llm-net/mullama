@@ -142,8 +142,7 @@ unsafe fn simd_max_f32_avx2(data: &[f32]) -> f32 {
     use std::arch::x86_64::*;
 
     let mut max_vec = _mm256_set1_ps(f32::NEG_INFINITY);
-    let chunks = data.chunks_exact(8);
-    let remainder = chunks.remainder();
+    let (chunks, remainder) = data.as_chunks::<8>();
 
     for chunk in chunks {
         let vals = _mm256_loadu_ps(chunk.as_ptr());
@@ -232,8 +231,7 @@ unsafe fn simd_sum_f32_avx2(data: &[f32]) -> f32 {
     use std::arch::x86_64::*;
 
     let mut sum_vec = _mm256_setzero_ps();
-    let chunks = data.chunks_exact(8);
-    let remainder = chunks.remainder();
+    let (chunks, remainder) = data.as_chunks::<8>();
 
     for chunk in chunks {
         let vals = _mm256_loadu_ps(chunk.as_ptr());
@@ -303,13 +301,11 @@ pub fn simd_softmax(data: &mut [f32]) {
         }
 
         scalar_softmax(data, max_val);
-        return;
     }
 
     #[cfg(target_arch = "aarch64")]
     {
         unsafe { simd_softmax_neon(data, max_val) };
-        return;
     }
 
     #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]

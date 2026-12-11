@@ -105,7 +105,7 @@ pub(crate) fn merge_stop_sequences(base: Vec<String>, additional: Vec<String>) -
     let mut merged = Vec::new();
     let mut seen = std::collections::HashSet::new();
 
-    for stop in base.into_iter().chain(additional.into_iter()) {
+    for stop in base.into_iter().chain(additional) {
         if stop.is_empty() {
             continue;
         }

@@ -21,6 +21,10 @@ pub struct MultimodalProcessor {
     media_marker: String,
 }
 
+/// Result of a media-conditioned generation:
+/// `(text, image_features, prompt_tokens, completion_tokens)`.
+type MediaGeneration = (Option<String>, Option<Vec<f32>>, u32, u32);
+
 impl fmt::Debug for MultimodalProcessor {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("MultimodalProcessor")
@@ -183,7 +187,7 @@ impl MultimodalProcessor {
         &mut self,
         input: &MultimodalInput,
         params: &MultimodalGenerationParams,
-    ) -> Result<(Option<String>, Option<Vec<f32>>, u32, u32), MullamaError> {
+    ) -> Result<MediaGeneration, MullamaError> {
         let prompt = compose_prompt(input, &self.media_marker)?;
         let bitmaps = self.build_bitmaps(input)?;
         let bitmap_refs: Vec<&Bitmap> = bitmaps.iter().collect();
@@ -363,11 +367,12 @@ impl MultimodalProcessor {
     }
 
     fn sampler_params_from_generation(&self, params: &MultimodalGenerationParams) -> SamplerParams {
-        let mut sampler = SamplerParams::default();
-        sampler.temperature = params.temperature;
-        sampler.top_p = params.top_p;
-        sampler.top_k = params.top_k as i32;
-        sampler
+        SamplerParams {
+            temperature: params.temperature,
+            top_p: params.top_p,
+            top_k: params.top_k as i32,
+            ..Default::default()
+        }
     }
 }
 
@@ -440,7 +445,7 @@ fn rgba_to_rgb(data: &[u8], width: u32, height: u32) -> Result<Vec<u8>, MullamaE
     }
 
     let mut rgb = Vec::with_capacity((width * height * 3) as usize);
-    for pixel in data.chunks_exact(4) {
+    for pixel in data.as_chunks::<4>().0 {
         rgb.extend_from_slice(&pixel[..3]);
     }
     Ok(rgb)

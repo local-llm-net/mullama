@@ -344,6 +344,12 @@ impl Default for MultimodalGenerationParams {
     }
 }
 
+impl Default for MultimodalInput {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl MultimodalInput {
     /// Create a new multimodal input
     pub fn new() -> Self {
@@ -984,7 +990,7 @@ unsafe fn ensure_video_scaler<'a>(
         )));
     }
 
-    let needs_rebuild = scaler.as_ref().map_or(true, |scaler| {
+    let needs_rebuild = scaler.as_ref().is_none_or(|scaler| {
         scaler.width != width
             || scaler.height != height
             || scaler.source_format as i32 != source_format as i32

@@ -31,7 +31,7 @@ impl Daemon {
     /// (prompt prefix + this turn's generated tokens) the caller writes back to
     /// the session store. When `kv_reuse` is `None`, the stock stateless path
     /// runs (clear + full decode) and `None` is returned.
-    #[allow(private_interfaces)]
+    #[allow(private_interfaces, clippy::too_many_arguments)]
     pub async fn generate_text(
         &self,
         loaded: &LoadedModel,
@@ -175,7 +175,7 @@ impl Daemon {
             }
 
             let gen_result = generate_tokens(
-                &mut *context,
+                &mut context,
                 &model,
                 &mut sampler,
                 max_tokens,
@@ -229,6 +229,7 @@ impl Daemon {
     /// - no session-pinned KV reuse (each request gets a fresh seq slot)
     /// - no grammar — `grammar_gbnf` is passed through, but the scheduler
     ///   currently builds a chain with grammar inserted at the head
+    #[allow(private_interfaces, clippy::too_many_arguments)]
     pub async fn generate_text_batched(
         &self,
         loaded: &LoadedModel,
@@ -319,6 +320,7 @@ impl Daemon {
     /// the scheduler yet; the receiver dropping is the de-facto cancel
     /// signal because the scheduler stops emitting when its sender's
     /// receiver is gone.
+    #[allow(private_interfaces, clippy::too_many_arguments)]
     pub async fn generate_text_streaming_batched(
         &self,
         loaded: Arc<LoadedModel>,
@@ -389,6 +391,7 @@ impl Daemon {
     /// same structured-output / tool-call constraint the non-streaming
     /// [`Self::generate_text`] applies, so streamed and buffered responses are
     /// constrained identically.
+    #[allow(clippy::too_many_arguments)]
     pub async fn generate_text_streaming(
         &self,
         loaded: Arc<LoadedModel>,
@@ -431,7 +434,7 @@ impl Daemon {
                 context.decode(&tokens)?;
 
                 generate_tokens(
-                    &mut *context,
+                    &mut context,
                     &model,
                     &mut sampler,
                     max_tokens,

@@ -1128,9 +1128,8 @@ fn parse_npy_data(data: &[u8]) -> Result<Vec<f32>, MullamaError> {
     let float_count = tensor_data.len() / 4;
     let mut values = Vec::with_capacity(float_count);
 
-    for chunk in tensor_data.chunks_exact(4) {
-        let bytes = [chunk[0], chunk[1], chunk[2], chunk[3]];
-        values.push(f32::from_le_bytes(bytes));
+    for chunk in tensor_data.as_chunks::<4>().0 {
+        values.push(f32::from_le_bytes(*chunk));
     }
 
     Ok(values)
@@ -1166,16 +1165,16 @@ fn parse_safetensor_f32(data: &[u8], dtype: &str) -> Result<Vec<f32>, MullamaErr
         "F32" => {
             let count = data.len() / 4;
             let mut values = Vec::with_capacity(count);
-            for chunk in data.chunks_exact(4) {
-                values.push(f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
+            for chunk in data.as_chunks::<4>().0 {
+                values.push(f32::from_le_bytes(*chunk));
             }
             Ok(values)
         }
         "F16" => {
             let count = data.len() / 2;
             let mut values = Vec::with_capacity(count);
-            for chunk in data.chunks_exact(2) {
-                let half = half_to_f32(u16::from_le_bytes([chunk[0], chunk[1]]));
+            for chunk in data.as_chunks::<2>().0 {
+                let half = half_to_f32(u16::from_le_bytes(*chunk));
                 values.push(half);
             }
             Ok(values)
@@ -1183,8 +1182,8 @@ fn parse_safetensor_f32(data: &[u8], dtype: &str) -> Result<Vec<f32>, MullamaErr
         "BF16" => {
             let count = data.len() / 2;
             let mut values = Vec::with_capacity(count);
-            for chunk in data.chunks_exact(2) {
-                let bits = u16::from_le_bytes([chunk[0], chunk[1]]);
+            for chunk in data.as_chunks::<2>().0 {
+                let bits = u16::from_le_bytes(*chunk);
                 let f32_bits = (bits as u32) << 16;
                 values.push(f32::from_bits(f32_bits));
             }
@@ -1201,10 +1200,8 @@ fn parse_safetensor_f32(data: &[u8], dtype: &str) -> Result<Vec<f32>, MullamaErr
 fn parse_safetensor_f64(data: &[u8]) -> Result<Vec<f32>, MullamaError> {
     let count = data.len() / 8;
     let mut values = Vec::with_capacity(count);
-    for chunk in data.chunks_exact(8) {
-        let mut bytes = [0u8; 8];
-        bytes.copy_from_slice(chunk);
-        values.push(f64::from_le_bytes(bytes) as f32);
+    for chunk in data.as_chunks::<8>().0 {
+        values.push(f64::from_le_bytes(*chunk) as f32);
     }
     Ok(values)
 }

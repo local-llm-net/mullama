@@ -92,9 +92,8 @@ pub fn write_private_file(path: &Path, contents: &[u8]) -> io::Result<()> {
         file.write_all(contents)?;
         file.sync_all()?;
     }
-    fs::rename(&tmp, path).map_err(|e| {
+    fs::rename(&tmp, path).inspect_err(|_| {
         let _ = fs::remove_file(&tmp);
-        e
     })
 }
 

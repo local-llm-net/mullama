@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 use mullama::daemon::{DEFAULT_HTTP_PORT, DEFAULT_SOCKET};
 
 #[derive(Parser)]
@@ -41,137 +41,7 @@ pub(crate) enum Commands {
         json: bool,
     },
     #[command(alias = "start")]
-    Serve {
-        #[arg(short, long, value_name = "SPEC")]
-        model: Vec<String>,
-        #[arg(long)]
-        mmproj: Option<PathBuf>,
-        /// IPC socket for the `mullama` CLI/TUI clients. Defaults to
-        /// `ipc:///tmp/mullama.sock` (`ipc://mullama` on Windows), or to
-        /// `ipc://<data-dir>/mullama.sock` when a data dir is set.
-        #[arg(short, long)]
-        socket: Option<String>,
-        /// Don't open the IPC socket at all (HTTP only).
-        #[arg(long)]
-        no_ipc: bool,
-        /// HTTP port (0 disables HTTP).
-        #[arg(short = 'p', long, visible_alias = "port", default_value_t = DEFAULT_HTTP_PORT)]
-        http_port: u16,
-        /// HTTP bind address [default: 127.0.0.1]. For phones and other
-        /// devices prefer --lan / --tailscale, which also handle the token,
-        /// pairing QR and discovery.
-        #[arg(long, visible_alias = "host", value_name = "ADDR")]
-        http_addr: Option<String>,
-        /// Keep every file mullama writes (state, caches, downloads, log, pid)
-        /// under this directory. Same as setting MULLAMA_HOME.
-        #[arg(long, value_name = "DIR")]
-        data_dir: Option<PathBuf>,
-        /// Don't serve the web UI under /ui.
-        #[arg(long)]
-        no_ui: bool,
-        /// Exit with status 1 if any --model fails to load (instead of
-        /// logging it and serving the rest).
-        #[arg(long)]
-        exit_on_load_error: bool,
-        #[arg(long)]
-        api_key: Option<String>,
-        #[arg(long)]
-        require_api_key: bool,
-        #[arg(long, default_value = "4096")]
-        max_tokens_limit: u32,
-        #[arg(long, default_value = "2")]
-        max_request_body_mb: u32,
-        #[arg(long, default_value = "64")]
-        max_concurrent_requests: usize,
-        #[arg(long, default_value = "200")]
-        max_requests_per_second: u64,
-        #[arg(short, long, default_value_t = mullama::default_gpu_layers())]
-        gpu_layers: i32,
-        #[arg(short, long, default_value = "4096")]
-        context_size: u32,
-        #[arg(long, default_value_t = mullama::daemon::DEFAULT_CONTEXT_POOL_SIZE)]
-        context_pool_size: usize,
-        #[arg(short, long)]
-        threads: Option<i32>,
-        #[arg(short, long)]
-        verbose: bool,
-        #[arg(long)]
-        tls_cert: Option<String>,
-        #[arg(long)]
-        tls_key: Option<String>,
-        #[arg(long)]
-        flash_attn: bool,
-        #[arg(long)]
-        cache_type_k: Option<String>,
-        #[arg(long)]
-        cache_type_v: Option<String>,
-        #[arg(long)]
-        no_mmap: bool,
-        #[arg(long)]
-        mlock: bool,
-        #[arg(long)]
-        batch_size: Option<u32>,
-        /// Physical micro-batch size (`n_ubatch`). Kernel dispatch granularity
-        /// on Metal/CUDA; defaults to llama.cpp's 512. Tune per-device with a
-        /// bench sweep.
-        #[arg(long)]
-        ubatch_size: Option<u32>,
-        /// Max concurrent sequences per context (`n_seq_max`). Phase-C
-        /// scaffolding; today the daemon still serves one request per context,
-        /// but a higher value enables cheap `kv_cache_seq_cp` for branching
-        /// agentic patterns and is the substrate for batched concurrent decode.
-        #[arg(long)]
-        n_seq_max: Option<u32>,
-        #[arg(long)]
-        rope_freq_base: Option<f32>,
-        #[arg(long)]
-        rope_freq_scale: Option<f32>,
-        #[arg(long)]
-        split_mode: Option<String>,
-        #[arg(long)]
-        defrag_thold: Option<f32>,
-        /// Session pre-warm mode: `off`, `idle` (only when no requests are in
-        /// flight), or `active` (parallel-fill — pre-warm during live decodes;
-        /// best on Apple Silicon). Defaults to `active` on macOS, `idle` else.
-        #[arg(long)]
-        hydration: Option<String>,
-        /// Remote access (beta): listen on all interfaces (0.0.0.0) so phones
-        /// and other devices on this network can connect, and advertise via
-        /// mDNS. Requires a token: --api-key, or one generated and persisted
-        /// on first use (see `mullama remote token`). LAN traffic is plain
-        /// HTTP; prefer --tailscale on untrusted networks.
-        #[arg(
-            long,
-            help_heading = "Remote access (beta)",
-            conflicts_with = "http_addr"
-        )]
-        lan: bool,
-        /// Remote access (beta): listen on this machine's Tailscale address
-        /// (plus 127.0.0.1) so devices on your tailnet can connect. Same token
-        /// as --lan. Combine with --lan for both.
-        #[arg(
-            long,
-            help_heading = "Remote access (beta)",
-            conflicts_with = "http_addr"
-        )]
-        tailscale: bool,
-        /// With --tailscale: also serve HTTPS on this machine's MagicDNS name
-        /// via `tailscale serve --https=443` (only if 443 is unused there;
-        /// the mapping is removed again on exit). Needs HTTPS certificates
-        /// enabled in the tailnet. Implies --tailscale.
-        #[arg(
-            long,
-            help_heading = "Remote access (beta)",
-            conflicts_with = "http_addr"
-        )]
-        tailscale_https: bool,
-        /// Name shown on paired devices and in mDNS [default: hostname].
-        #[arg(long, value_name = "NAME", help_heading = "Remote access (beta)")]
-        remote_name: Option<String>,
-        /// With --lan: don't advertise this server via mDNS/DNS-SD.
-        #[arg(long, help_heading = "Remote access (beta)")]
-        no_mdns: bool,
-    },
+    Serve(Box<ServeArgs>),
     /// Remote access (beta): pairing token and QR code for phones and other
     /// devices (see `mullama serve --lan / --tailscale`).
     Remote {
@@ -327,6 +197,140 @@ pub(crate) enum Commands {
         #[command(subcommand)]
         action: DaemonAction,
     },
+}
+
+// Boxed in `Commands::Serve`: it is by far the largest variant.
+#[derive(Args)]
+pub(crate) struct ServeArgs {
+    #[arg(short, long, value_name = "SPEC")]
+    pub model: Vec<String>,
+    #[arg(long)]
+    pub mmproj: Option<PathBuf>,
+    /// IPC socket for the `mullama` CLI/TUI clients. Defaults to
+    /// `ipc:///tmp/mullama.sock` (`ipc://mullama` on Windows), or to
+    /// `ipc://<data-dir>/mullama.sock` when a data dir is set.
+    #[arg(short, long)]
+    pub socket: Option<String>,
+    /// Don't open the IPC socket at all (HTTP only).
+    #[arg(long)]
+    pub no_ipc: bool,
+    /// HTTP port (0 disables HTTP).
+    #[arg(short = 'p', long, visible_alias = "port", default_value_t = DEFAULT_HTTP_PORT)]
+    pub http_port: u16,
+    /// HTTP bind address [default: 127.0.0.1]. For phones and other
+    /// devices prefer --lan / --tailscale, which also handle the token,
+    /// pairing QR and discovery.
+    #[arg(long, visible_alias = "host", value_name = "ADDR")]
+    pub http_addr: Option<String>,
+    /// Keep every file mullama writes (state, caches, downloads, log, pid)
+    /// under this directory. Same as setting MULLAMA_HOME.
+    #[arg(long, value_name = "DIR")]
+    pub data_dir: Option<PathBuf>,
+    /// Don't serve the web UI under /ui.
+    #[arg(long)]
+    pub no_ui: bool,
+    /// Exit with status 1 if any --model fails to load (instead of
+    /// logging it and serving the rest).
+    #[arg(long)]
+    pub exit_on_load_error: bool,
+    #[arg(long)]
+    pub api_key: Option<String>,
+    #[arg(long)]
+    pub require_api_key: bool,
+    #[arg(long, default_value = "4096")]
+    pub max_tokens_limit: u32,
+    #[arg(long, default_value = "2")]
+    pub max_request_body_mb: u32,
+    #[arg(long, default_value = "64")]
+    pub max_concurrent_requests: usize,
+    #[arg(long, default_value = "200")]
+    pub max_requests_per_second: u64,
+    #[arg(short, long, default_value_t = mullama::default_gpu_layers())]
+    pub gpu_layers: i32,
+    #[arg(short, long, default_value = "4096")]
+    pub context_size: u32,
+    #[arg(long, default_value_t = mullama::daemon::DEFAULT_CONTEXT_POOL_SIZE)]
+    pub context_pool_size: usize,
+    #[arg(short, long)]
+    pub threads: Option<i32>,
+    #[arg(short, long)]
+    pub verbose: bool,
+    #[arg(long)]
+    pub tls_cert: Option<String>,
+    #[arg(long)]
+    pub tls_key: Option<String>,
+    #[arg(long)]
+    pub flash_attn: bool,
+    #[arg(long)]
+    pub cache_type_k: Option<String>,
+    #[arg(long)]
+    pub cache_type_v: Option<String>,
+    #[arg(long)]
+    pub no_mmap: bool,
+    #[arg(long)]
+    pub mlock: bool,
+    #[arg(long)]
+    pub batch_size: Option<u32>,
+    /// Physical micro-batch size (`n_ubatch`). Kernel dispatch granularity
+    /// on Metal/CUDA; defaults to llama.cpp's 512. Tune per-device with a
+    /// bench sweep.
+    #[arg(long)]
+    pub ubatch_size: Option<u32>,
+    /// Max concurrent sequences per context (`n_seq_max`). Phase-C
+    /// scaffolding; today the daemon still serves one request per context,
+    /// but a higher value enables cheap `kv_cache_seq_cp` for branching
+    /// agentic patterns and is the substrate for batched concurrent decode.
+    #[arg(long)]
+    pub n_seq_max: Option<u32>,
+    #[arg(long)]
+    pub rope_freq_base: Option<f32>,
+    #[arg(long)]
+    pub rope_freq_scale: Option<f32>,
+    #[arg(long)]
+    pub split_mode: Option<String>,
+    #[arg(long)]
+    pub defrag_thold: Option<f32>,
+    /// Session pre-warm mode: `off`, `idle` (only when no requests are in
+    /// flight), or `active` (parallel-fill — pre-warm during live decodes;
+    /// best on Apple Silicon). Defaults to `active` on macOS, `idle` else.
+    #[arg(long)]
+    pub hydration: Option<String>,
+    /// Remote access (beta): listen on all interfaces (0.0.0.0) so phones
+    /// and other devices on this network can connect, and advertise via
+    /// mDNS. Requires a token: --api-key, or one generated and persisted
+    /// on first use (see `mullama remote token`). LAN traffic is plain
+    /// HTTP; prefer --tailscale on untrusted networks.
+    #[arg(
+        long,
+        help_heading = "Remote access (beta)",
+        conflicts_with = "http_addr"
+    )]
+    pub lan: bool,
+    /// Remote access (beta): listen on this machine's Tailscale address
+    /// (plus 127.0.0.1) so devices on your tailnet can connect. Same token
+    /// as --lan. Combine with --lan for both.
+    #[arg(
+        long,
+        help_heading = "Remote access (beta)",
+        conflicts_with = "http_addr"
+    )]
+    pub tailscale: bool,
+    /// With --tailscale: also serve HTTPS on this machine's MagicDNS name
+    /// via `tailscale serve --https=443` (only if 443 is unused there;
+    /// the mapping is removed again on exit). Needs HTTPS certificates
+    /// enabled in the tailnet. Implies --tailscale.
+    #[arg(
+        long,
+        help_heading = "Remote access (beta)",
+        conflicts_with = "http_addr"
+    )]
+    pub tailscale_https: bool,
+    /// Name shown on paired devices and in mDNS [default: hostname].
+    #[arg(long, value_name = "NAME", help_heading = "Remote access (beta)")]
+    pub remote_name: Option<String>,
+    /// With --lan: don't advertise this server via mDNS/DNS-SD.
+    #[arg(long, help_heading = "Remote access (beta)")]
+    pub no_mdns: bool,
 }
 
 #[derive(Subcommand)]

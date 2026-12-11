@@ -25,7 +25,7 @@ fn validate_local_path(path: &std::path::Path) -> Result<std::path::PathBuf, (St
 
     let allowed = allowed_dirs.iter().any(|d| canonical.starts_with(d));
 
-    if !allowed && !canonical.extension().map_or(false, |ext| ext == "gguf") {
+    if !allowed && !canonical.extension().is_some_and(|ext| ext == "gguf") {
         return Err((
             StatusCode::FORBIDDEN,
             format!(

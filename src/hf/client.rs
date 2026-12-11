@@ -346,7 +346,7 @@ impl HFClient {
                     0
                 };
                 let remaining = expected_size.saturating_sub(downloaded);
-                let eta = if speed > 0 { remaining / speed } else { 0 };
+                let eta = remaining.checked_div(speed).unwrap_or(0);
                 callback(DownloadProgress {
                     downloaded,
                     total: expected_size,

@@ -164,8 +164,10 @@ impl ModelManager {
 
         #[cfg(feature = "multimodal")]
         let mtmd_context = if let Some(ref mmproj_path) = config.mmproj_path {
-            let mut mtmd_params = MtmdParams::default();
-            mtmd_params.n_threads = config.threads;
+            let mtmd_params = MtmdParams {
+                n_threads: config.threads,
+                ..Default::default()
+            };
             match MtmdContext::new(mmproj_path, &model, mtmd_params) {
                 Ok(ctx) => {
                     eprintln!(
@@ -253,11 +255,7 @@ impl ModelManager {
                     let available = total.saturating_sub(used);
                     let usable = (available as f64 * 0.8) as u64;
                     let headroom = usable.saturating_sub(model_bytes);
-                    let computed = if per_slot_kv > 0 {
-                        headroom / per_slot_kv
-                    } else {
-                        16
-                    };
+                    let computed = headroom.checked_div(per_slot_kv).unwrap_or(16);
                     let computed = computed.clamp(4, 32) as u32;
                     if computed != 16 {
                         tracing::info!(

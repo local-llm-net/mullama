@@ -12,6 +12,7 @@ use crate::daemon::protocol::{
 };
 
 impl Daemon {
+    #[allow(clippy::result_large_err)]
     pub async fn handle_chat_completion_streaming(
         &self,
         params: ChatCompletionParams,
@@ -393,6 +394,7 @@ impl Daemon {
         }
     }
 
+    #[allow(clippy::result_large_err)]
     pub async fn handle_completion_streaming(
         &self,
         params: CompletionParams,

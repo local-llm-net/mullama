@@ -248,10 +248,7 @@ impl HardwarePreset {
 
     /// Check if this preset enables flash attention
     pub fn flash_attn(&self) -> bool {
-        match self {
-            Self::CpuLowMemory | Self::CpuStandard => false,
-            _ => true,
-        }
+        !matches!(self, Self::CpuLowMemory | Self::CpuStandard)
     }
 }
 

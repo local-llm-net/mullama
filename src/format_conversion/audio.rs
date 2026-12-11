@@ -57,6 +57,13 @@ pub struct AudioConverterConfig {
 }
 
 #[cfg(feature = "format-conversion")]
+impl Default for AudioConverter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(feature = "format-conversion")]
 impl AudioConverter {
     /// Create a new audio converter
     pub fn new() -> Self {
@@ -276,8 +283,8 @@ impl AudioConverter {
             let output_len = output_channels[0].len();
 
             for frame in 0..output_len {
-                for channel in 0..channels as usize {
-                    output.push(output_channels[channel][frame]);
+                for channel in output_channels.iter().take(channels as usize) {
+                    output.push(channel[frame]);
                 }
             }
 
@@ -359,12 +366,7 @@ impl AudioConverter {
         let mut channels = 2;
 
         // Decode all packets
-        loop {
-            let packet = match format.next_packet() {
-                Ok(packet) => packet,
-                Err(_) => break,
-            };
-
+        while let Ok(packet) = format.next_packet() {
             if packet.track_id() != track_id {
                 continue;
             }

@@ -174,7 +174,7 @@ pub(crate) fn imports_of(file: &Path, text: &str) -> Vec<PathBuf> {
                     .or_else(|| l.strip_prefix("pub "))
                     .unwrap_or(l);
                 if let Some(rest) = l.strip_prefix("mod ") {
-                    if let Some(name) = rest.split(|c| c == ';' || c == ' ' || c == '{').next() {
+                    if let Some(name) = rest.split([';', ' ', '{']).next() {
                         let name = name.trim();
                         if is_ident(name) {
                             let stem = file.file_stem().and_then(|s| s.to_str()).unwrap_or("");

@@ -98,7 +98,7 @@ impl MultiVectorEmbedding {
     pub fn new(data: Vec<f32>, dimension: usize, token_ids: Option<Vec<TokenId>>) -> Self {
         let n_tokens = if dimension > 0 {
             debug_assert!(
-                data.len() % dimension == 0,
+                data.len().is_multiple_of(dimension),
                 "Data length {} is not divisible by dimension {}",
                 data.len(),
                 dimension
@@ -376,9 +376,11 @@ impl MultiVectorGenerator {
     /// ```
     pub fn new(model: Arc<Model>, config: MultiVectorConfig) -> Result<Self, MullamaError> {
         // Create context with embeddings enabled and NO pooling
-        let mut ctx_params = ContextParams::default();
-        ctx_params.embeddings = true;
-        ctx_params.pooling_type = sys::llama_pooling_type::LLAMA_POOLING_TYPE_NONE;
+        let mut ctx_params = ContextParams {
+            embeddings: true,
+            pooling_type: sys::llama_pooling_type::LLAMA_POOLING_TYPE_NONE,
+            ..Default::default()
+        };
 
         if config.max_seq_len > 0 {
             ctx_params.n_ctx = config.max_seq_len;

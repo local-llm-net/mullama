@@ -183,7 +183,7 @@ impl Int4RotatedMatrix {
             hadamard_transform(&mut xr);
         }
 
-        let mut deq = vec![0.0f32; GROUP_SIZE];
+        let mut deq = [0.0f32; GROUP_SIZE];
         for r in 0..self.rows {
             let mut acc = 0.0f32;
             let mut col = 0usize;

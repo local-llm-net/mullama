@@ -140,10 +140,9 @@ impl KvStore {
             .ok()
             .flatten()
             .is_none()
+            && self.blobs.insert(token_hash.as_bytes(), seq_state).is_err()
         {
-            if self.blobs.insert(token_hash.as_bytes(), seq_state).is_err() {
-                return;
-            }
+            return;
         }
         let entry = Manifest {
             model_alias: model_alias.to_string(),
@@ -215,7 +214,7 @@ impl KvStore {
 fn content_hash(tokens: &[TokenId]) -> String {
     let mut h = Sha256::new();
     for t in tokens {
-        h.update(i32::from(*t).to_le_bytes());
+        h.update(t.to_le_bytes());
     }
     hex(&h.finalize())
 }

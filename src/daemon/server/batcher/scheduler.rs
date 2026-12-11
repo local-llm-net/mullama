@@ -237,9 +237,7 @@ impl BatchScheduler {
             if shutting_down {
                 return None;
             }
-            let Some(task) = self.rx.recv().await else {
-                return None;
-            };
+            let task = self.rx.recv().await?;
             self.assign_to_first_idle(task);
         }
         // Drain pending tasks into a buffer, up to the number of idle
@@ -521,11 +519,9 @@ impl BatchScheduler {
         // Reserve one slot of room per Generating slot; split the rest evenly
         // across Prefilling slots, capped per slot.
         let prefill_room = n_batch_cap.saturating_sub(n_generating);
-        let per_slot_chunk_cap = if n_prefilling == 0 {
-            0
-        } else {
-            (prefill_room / n_prefilling).min(MAX_PREFILL_CHUNK_PER_SLOT)
-        };
+        let per_slot_chunk_cap = prefill_room
+            .checked_div(n_prefilling)
+            .map_or(0, |room| room.min(MAX_PREFILL_CHUNK_PER_SLOT));
 
         // Now compute the real total.
         let mut total_tokens = 0usize;
@@ -556,9 +552,7 @@ impl BatchScheduler {
         // and re-fill its slots in place. The buffer is sized to n_batch at
         // scheduler init and freed in Drop, so per-tick alloc churn is zero.
         let mut batch = self.batch_buf.clone();
-        unsafe {
-            batch.n_tokens = 0;
-        }
+        batch.n_tokens = 0;
         // For each slot index, the batch position whose logits we'll sample
         // after this decode. None = the slot isn't producing a sampled token
         // this tick (e.g. it's still mid-prefill in a multi-chunk prompt).
@@ -577,8 +571,8 @@ impl BatchScheduler {
                     }
                     let last_prompt_token = chunk == remaining.len();
                     unsafe {
-                        for k in 0..chunk {
-                            *batch.token.add(batch_idx) = remaining[k] as sys::llama_token;
+                        for (k, &token) in remaining[..chunk].iter().enumerate() {
+                            *batch.token.add(batch_idx) = token as sys::llama_token;
                             *batch.pos.add(batch_idx) = *pos + k as i32;
                             *batch.n_seq_id.add(batch_idx) = 1;
                             *(*batch.seq_id.add(batch_idx)).add(0) = slot.id_seq;
@@ -622,9 +616,7 @@ impl BatchScheduler {
                 SlotState::Idle => {}
             }
         }
-        unsafe {
-            batch.n_tokens = batch_idx as i32;
-        }
+        batch.n_tokens = batch_idx as i32;
 
         // Account: batch composition + setup overhead so far.
         let setup_done = Instant::now();

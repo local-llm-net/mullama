@@ -84,9 +84,9 @@ pub(crate) fn daemon_start(
         ..Default::default()
     };
 
-    config.save().map_err(|e| {
-        Box::new(std::io::Error::new(std::io::ErrorKind::Other, e)) as Box<dyn std::error::Error>
-    })?;
+    config
+        .save()
+        .map_err(|e| Box::new(std::io::Error::other(e)) as Box<dyn std::error::Error>)?;
 
     match spawn_daemon(&config) {
         SpawnResult::AlreadyRunning => {

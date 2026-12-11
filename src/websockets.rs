@@ -83,6 +83,7 @@ pub struct WebSocketServer {
 #[cfg(feature = "websockets")]
 impl WebSocketServer {
     /// Create a new WebSocket server
+    #[allow(clippy::new_ret_no_self)]
     pub fn new(config: WebSocketConfig) -> WebSocketServerBuilder {
         WebSocketServerBuilder::new(config)
     }
@@ -236,6 +237,12 @@ impl WebSocketConfig {
     pub fn rate_limit(mut self, limit: RateLimit) -> Self {
         self.rate_limit = Some(limit);
         self
+    }
+}
+
+impl Default for WebSocketConfig {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -553,6 +560,12 @@ impl AudioProcessor {
     }
 }
 
+impl Default for AudioProcessor {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Connection statistics
 #[cfg(feature = "websockets")]
 pub struct ConnectionStats {
@@ -571,6 +584,12 @@ impl ConnectionStats {
             messages_sent: AtomicU64::new(0),
             messages_received: AtomicU64::new(0),
         }
+    }
+}
+
+impl Default for ConnectionStats {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

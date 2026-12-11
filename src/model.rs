@@ -404,7 +404,7 @@ impl Model {
 
     /// Get model training context size
     pub fn n_ctx_train(&self) -> i32 {
-        unsafe { sys::llama_model_n_ctx_train(self.inner.model_ptr) as i32 }
+        unsafe { sys::llama_model_n_ctx_train(self.inner.model_ptr) }
     }
 
     /// Get model embedding dimension

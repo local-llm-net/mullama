@@ -37,6 +37,7 @@ pub struct LoadedModel {
 
 impl LoadedModel {
     #[cfg(feature = "multimodal")]
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         alias: String,
         model: Arc<Model>,

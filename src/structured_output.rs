@@ -555,10 +555,10 @@ impl JsonSchemaConverter {
             .as_str()
             .ok_or_else(|| StructuredOutputError::InvalidSchema("$ref must be a string".into()))?;
 
-        let definition_name = if ref_str.starts_with("#/definitions/") {
-            &ref_str[14..]
-        } else if ref_str.starts_with("#/$defs/") {
-            &ref_str[8..]
+        let definition_name = if let Some(name) = ref_str.strip_prefix("#/definitions/") {
+            name
+        } else if let Some(name) = ref_str.strip_prefix("#/$defs/") {
+            name
         } else if !ref_str.starts_with('#') {
             ref_str
         } else {
@@ -664,10 +664,10 @@ impl JsonSchemaConverter {
         } else if gbnf_rule == "\\d*" || gbnf_rule == "[0-9]*" {
             self.rules.push(format!("{} ::= [0-9]", char_rule));
             Ok(format!("{} ::= \"\\\"\" ({})* \"\\\"\"", name, char_rule))
-        } else if gbnf_rule.starts_with("[a-zA-Z") || gbnf_rule.starts_with("[A-Za-z") {
-            self.rules.push(format!("{} ::= [a-zA-Z]", char_rule));
-            Ok(format!("{} ::= \"\\\"\" {}+ \"\\\"\"", name, char_rule))
-        } else if gbnf_rule == "[a-z]+" || gbnf_rule == "[a-zA-Z]+" {
+        } else if gbnf_rule.starts_with("[a-zA-Z")
+            || gbnf_rule.starts_with("[A-Za-z")
+            || gbnf_rule == "[a-z]+"
+        {
             self.rules.push(format!("{} ::= [a-zA-Z]", char_rule));
             Ok(format!("{} ::= \"\\\"\" {}+ \"\\\"\"", name, char_rule))
         } else if gbnf_rule.starts_with("[0-9a-fA-F") || gbnf_rule.starts_with("[0-9A-Fa-f") {
