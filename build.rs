@@ -63,6 +63,15 @@ fn main() {
     println!("cargo:rerun-if-env-changed=CMAKE_GENERATOR");
     println!("cargo:rerun-if-env-changed=CMAKE_GENERATOR_TOOLSET");
 
+    // FFmpeg API differences for the `format-conversion` code. ffmpeg-sys-next
+    // (`links = "ffmpeg"`) passes the version it detected to the build scripts
+    // of direct dependents as DEP_FFMPEG_FFMPEG_<X>_<Y>=true.
+    println!("cargo:rustc-check-cfg=cfg(mullama_ffmpeg_8_0)");
+    if env::var("DEP_FFMPEG_FFMPEG_8_0").as_deref() == Ok("true") {
+        // FFmpeg 8 turned the SWS_* scaler flag defines into `enum SwsFlags`.
+        println!("cargo:rustc-cfg=mullama_ffmpeg_8_0");
+    }
+
     // Track UI assets for embedded-ui feature
     // This ensures Cargo rebuilds when UI files change
     let manifest_dir = env::var("CARGO_MANIFEST_DIR").unwrap();

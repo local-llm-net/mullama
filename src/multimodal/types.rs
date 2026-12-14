@@ -740,6 +740,24 @@ const FFMPEG_AVERROR_AGAIN: i32 = -libc::EAGAIN;
 #[cfg(all(feature = "multimodal", feature = "format-conversion", not(unix)))]
 const FFMPEG_AVERROR_AGAIN: i32 = -11;
 
+/// `SWS_BILINEAR` for the `int flags` argument of `sws_getContext`. FFmpeg 8
+/// turned the `SWS_*` defines into `enum SwsFlags` (same values), which the
+/// bindings expose as a Rust enum instead of a constant.
+#[cfg(all(
+    feature = "multimodal",
+    feature = "format-conversion",
+    mullama_ffmpeg_8_0
+))]
+const SWS_BILINEAR_FLAG: std::ffi::c_int =
+    ffmpeg_sys_next::SwsFlags::SWS_BILINEAR as std::ffi::c_int;
+
+#[cfg(all(
+    feature = "multimodal",
+    feature = "format-conversion",
+    not(mullama_ffmpeg_8_0)
+))]
+const SWS_BILINEAR_FLAG: std::ffi::c_int = ffmpeg_sys_next::SWS_BILINEAR;
+
 #[cfg(all(feature = "multimodal", feature = "format-conversion"))]
 struct AvFormatInput(*mut ffmpeg_sys_next::AVFormatContext);
 
@@ -869,7 +887,7 @@ impl VideoScaler {
             width,
             height,
             ffmpeg_sys_next::AVPixelFormat::AV_PIX_FMT_RGB24,
-            ffmpeg_sys_next::SWS_BILINEAR,
+            SWS_BILINEAR_FLAG,
             std::ptr::null_mut(),
             std::ptr::null_mut(),
             std::ptr::null(),
@@ -1057,7 +1075,7 @@ fn ffmpeg_check(code: i32, action: &str) -> Result<(), MullamaError> {
 fn ffmpeg_error(code: i32, action: &str) -> MullamaError {
     use std::ffi::CStr;
 
-    let mut buffer = [0i8; 256];
+    let mut buffer: [std::ffi::c_char; 256] = [0; 256];
     let message = unsafe {
         if ffmpeg_sys_next::av_strerror(code, buffer.as_mut_ptr(), buffer.len()) == 0 {
             CStr::from_ptr(buffer.as_ptr())

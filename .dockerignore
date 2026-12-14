@@ -1,6 +1,6 @@
 # Build output and local junk only: the cargo workspace needs every member
-# (bindings/*), vendor/ (path dependencies) and the declared examples/benches
-# to load its manifest, so those stay in the build context.
+# (bindings/*) and the declared examples/benches to load its manifest, so those
+# stay in the build context.
 target/
 .git/
 node_modules/

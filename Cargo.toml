@@ -126,7 +126,7 @@ image = { version = "0.25", features = ["jpeg", "png", "webp", "tiff", "bmp", "g
 imageproc = { version = "0.26", optional = true }
 
 # Format conversion and streaming
-ffmpeg-sys-next = { version = "6.0", path = "vendor/ffmpeg-sys-next", default-features = false, features = ["avcodec", "avformat", "swscale"], optional = true }
+ffmpeg-sys-next = { version = "9.1", default-features = false, features = ["avcodec", "avformat", "swscale"], optional = true }
 
 # Real-time audio streaming
 ringbuf = { version = "0.3", optional = true }
