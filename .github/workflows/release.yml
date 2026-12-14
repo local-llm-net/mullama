@@ -798,7 +798,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
 
       - name: Authenticate to crates.io (OIDC)
-        uses: rust-lang/crates-io-auth-action@bbd81622f20ce9e2dd9622e3218b975523e45bbe  # v1.0.4
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9  # v1.0.6
         id: crates-auth
 
       - name: cargo publish (dry-run)
