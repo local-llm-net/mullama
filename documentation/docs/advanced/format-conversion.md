@@ -26,11 +26,13 @@ The format conversion module provides:
 
 ## System Dependencies
 
-!!! warning "FFmpeg Required for Audio Conversion"
-    Audio format conversion depends on FFmpeg libraries. Install them before building.
-    It currently needs **FFmpeg 6.x or older** (the bundled `ffmpeg-sys-next` 6.1
-    bindings): FFmpeg 7/8, as shipped by Ubuntu 26.04 and current Homebrew, isn't
-    supported yet. Ubuntu 24.04's packages work; on macOS use `brew install ffmpeg@6`.
+!!! warning "FFmpeg Required"
+    The `format-conversion` feature links the FFmpeg libraries (libavcodec, libavformat,
+    libavutil, libswscale), which decode MP4/WebM and other video files for
+    `VideoInput::from_path`. Install the development packages before building.
+    **FFmpeg 6.x to 9.x** are supported (Ubuntu 24.04 and 26.04 packages, current
+    Homebrew); the installed version is detected at build time through `pkg-config`
+    (or `FFMPEG_DIR`).
 
 === "Linux (Ubuntu/Debian)"
 
@@ -42,7 +44,7 @@ The format conversion module provides:
 === "macOS"
 
     ```bash
-    brew install ffmpeg@6 libpng jpeg webp
+    brew install ffmpeg libpng jpeg webp
     ```
 
 === "Windows"

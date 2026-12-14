@@ -9,6 +9,7 @@
 - `GET /health` returns JSON (`status`, `kind`, `version`, `model_loaded`, `auth_required`) instead of plain `ok`, matching the documented response. It stays unauthenticated.
 - CLI errors print as `Error: <message>` instead of their debug form.
 - `daemon_config.json` is written with mode 0600 when it contains an API key.
+- `format-conversion` builds against **FFmpeg 6 to 9** (Ubuntu 24.04: 6.1, Ubuntu 26.04: 8.0, current Homebrew: 9.1) instead of only FFmpeg 6 and older. It now uses `ffmpeg-sys-next` 9.1 from crates.io, which detects the installed FFmpeg version, instead of a vendored copy of 6.1.
 
 ### Fixed
 - HTTP API key check: a key that differed from the configured one only by a multiple of 256 extra trailing bytes was accepted (the length difference was truncated to a byte). An empty configured key (e.g. `MULLAMA_API_KEY=""`) no longer matches an empty `Bearer` header. The `Bearer` scheme is now case-insensitive.

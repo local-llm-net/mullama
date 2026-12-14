@@ -177,7 +177,7 @@ mullama = { version = "0.3.0", features = ["full"] }
 | `websockets` | Bidirectional real-time communication | `async`, `tokio-tungstenite` |
 | `multimodal` | Text, image, and audio processing | `image`, `hound`, `symphonia` |
 | `streaming-audio` | Real-time audio capture with VAD | `multimodal`, `cpal`, `ringbuf` |
-| `format-conversion` | Audio/image format conversion | `multimodal`, `ffmpeg-next` |
+| `format-conversion` | Audio/image format conversion, FFmpeg video decoding | `multimodal`, `ffmpeg-sys-next` (FFmpeg 6-9) |
 | `parallel` | Rayon work-stealing parallelism | `rayon` |
 | `late-interaction` | ColBERT-style semantic search | Core only |
 | `tokio-runtime` | Advanced Tokio runtime management | `tokio`, `tokio-util` |
@@ -195,7 +195,7 @@ full
  |-- websockets ......... async + axum, tokio-tungstenite
  |-- multimodal ......... image, hound, symphonia, rubato, dasp
  |-- streaming-audio .... multimodal + cpal, ringbuf
- |-- format-conversion .. multimodal + ffmpeg-next
+ |-- format-conversion .. multimodal + ffmpeg-sys-next
  |-- parallel ........... rayon
  |-- late-interaction ... (core only)
  |-- tokio-runtime ...... tokio, tokio-util
