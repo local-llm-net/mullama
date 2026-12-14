@@ -26,8 +26,9 @@ curl -fsSL https://raw.githubusercontent.com/local-llm-net/mullama/main/scripts/
 # Windows (PowerShell)
 iwr -useb https://mullama.local-llm.net/install.ps1 | iex
 
-# Docker (serves on port 8080; use the <version>-cuda tag for NVIDIA GPUs)
-docker run -p 8080:8080 ghcr.io/local-llm-net/mullama
+# Docker (serves on port 8080). The ghcr.io/local-llm-net/mullama image is not public yet (#19),
+# so build it from a `git clone --recursive` of this repository (Dockerfile.cuda for NVIDIA GPUs):
+docker build -t mullama . && docker run -p 8080:8080 mullama
 ```
 
 Pre-built binaries for Linux, macOS and Windows (CPU, Vulkan and CUDA builds) and the C/FFI
@@ -198,7 +199,7 @@ Anything else in GGUF format works via `hf:owner/repo` (e.g. `hf:bartowski/Llama
 
 ## GPU acceleration
 
-Set the environment variable for your hardware before building (details in [BUILDING.md](./BUILDING.md#gpu-backends)), or use the pre-built CUDA Docker image (`ghcr.io/local-llm-net/mullama:<version>-cuda`):
+Set the environment variable for your hardware before building (details in [BUILDING.md](./BUILDING.md#gpu-backends)), or build the CUDA Docker image from `Dockerfile.cuda` (the pre-built `ghcr.io/local-llm-net/mullama:<version>-cuda` image is not public yet, see [#19](https://github.com/local-llm-net/mullama/issues/19)):
 
 | Backend | Env var | Hardware |
 |---|---|---|
