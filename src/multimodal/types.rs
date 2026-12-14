@@ -1176,6 +1176,22 @@ mod tests {
         assert!(loaded.duration > 0.0);
     }
 
+    /// The test videos are solid red; check the decoded, scaled RGB24 output.
+    #[cfg(feature = "format-conversion")]
+    fn assert_red_frames(video: &VideoInput) {
+        for frame in &video.frames {
+            assert_eq!(frame.format, ImageFormat::Rgb);
+            assert_eq!(frame.data.len(), 2 * 2 * 3);
+            for pixel in frame.data.chunks_exact(3) {
+                assert!(
+                    pixel[0] > 200 && pixel[1] < 60 && pixel[2] < 60,
+                    "expected a red pixel, got {:?}",
+                    pixel
+                );
+            }
+        }
+    }
+
     #[cfg(feature = "format-conversion")]
     #[test]
     fn video_input_loads_mp4_frames_from_disk() {
@@ -1191,6 +1207,7 @@ mod tests {
         assert!(!loaded.frames.is_empty());
         assert_eq!(loaded.frames[0].dimensions, (2, 2));
         assert!(loaded.duration >= 0.0);
+        assert_red_frames(&loaded);
     }
 
     #[cfg(feature = "format-conversion")]
@@ -1208,5 +1225,6 @@ mod tests {
         assert!(!loaded.frames.is_empty());
         assert_eq!(loaded.frames[0].dimensions, (2, 2));
         assert!(loaded.duration >= 0.0);
+        assert_red_frames(&loaded);
     }
 }
