@@ -58,7 +58,10 @@ impl Mode {
             "perf" => Ok(Mode::Perf),
             "both" => Ok(Mode::Both),
             "agent-loop" => Ok(Mode::AgentLoop),
-            other => Err(format!("invalid mode '{}' (parity|perf|both|agent-loop)", other)),
+            other => Err(format!(
+                "invalid mode '{}' (parity|perf|both|agent-loop)",
+                other
+            )),
         }
     }
 }
@@ -625,9 +628,11 @@ async fn run_parity(
             let m = mullama_completions(client, &args.mullama_url, model, &p.prompt, args).await?;
             let o =
                 ollama_generate_native(client, &args.ollama_url, model, &p.prompt, args).await?;
-            let mt = mullama_tokenize(client, &args.mullama_url, model, &m.text).await
+            let mt = mullama_tokenize(client, &args.mullama_url, model, &m.text)
+                .await
                 .unwrap_or_default();
-            let ot = mullama_tokenize(client, &args.mullama_url, model, &o.text).await
+            let ot = mullama_tokenize(client, &args.mullama_url, model, &o.text)
+                .await
                 .unwrap_or_default();
             out.push(ParityRecord {
                 model: model.clone(),
@@ -653,9 +658,11 @@ async fn run_parity(
             // Endpoint: chat completions (real chat template on both).
             let mc = mullama_chat(client, &args.mullama_url, model, &p.prompt, args).await?;
             let oc = ollama_chat_openai(client, &args.ollama_url, model, &p.prompt, args).await?;
-            let mct = mullama_tokenize(client, &args.mullama_url, model, &mc.text).await
+            let mct = mullama_tokenize(client, &args.mullama_url, model, &mc.text)
+                .await
                 .unwrap_or_default();
-            let oct = mullama_tokenize(client, &args.mullama_url, model, &oc.text).await
+            let oct = mullama_tokenize(client, &args.mullama_url, model, &oc.text)
+                .await
                 .unwrap_or_default();
             out.push(ParityRecord {
                 model: model.clone(),
@@ -858,7 +865,10 @@ async fn run_agent_loop(
     trace: &Trace,
     out: &mut Vec<AgentLoopRecord>,
 ) -> Result<(), String> {
-    let url = format!("{}/v1/chat/completions", args.mullama_url.trim_end_matches('/'));
+    let url = format!(
+        "{}/v1/chat/completions",
+        args.mullama_url.trim_end_matches('/')
+    );
     let turns: Vec<&String> = if args.turns > 0 {
         trace.turns.iter().take(args.turns).collect()
     } else {
@@ -961,10 +971,9 @@ fn print_agent_loop_summary(records: &[AgentLoopRecord]) {
         // With cross-turn KV reuse this ratio should be large (turn 1 full
         // prefill, turns 2+ only the delta); without it the ratio stays ~1.0
         // because every turn re-prefills the whole history.
-        if let (Some(first), Some(last)) = (
-            first_prefill_ns,
-            rs.last().and_then(|r| r.prompt_eval_ns),
-        ) {
+        if let (Some(first), Some(last)) =
+            (first_prefill_ns, rs.last().and_then(|r| r.prompt_eval_ns))
+        {
             if last > 0 {
                 let ratio = first as f64 / last as f64;
                 println!(
@@ -1058,7 +1067,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             args.models.len()
                 * traces
                     .iter()
-                    .map(|t| if args.turns > 0 { args.turns.min(t.turns.len()) } else { t.turns.len() })
+                    .map(|t| {
+                        if args.turns > 0 {
+                            args.turns.min(t.turns.len())
+                        } else {
+                            t.turns.len()
+                        }
+                    })
                     .sum::<usize>()
         }
     };

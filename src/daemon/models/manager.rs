@@ -94,69 +94,80 @@ impl ModelManager {
         let n_seq_max = config.n_seq_max;
         let defrag_thold = config.defrag_thold;
 
-        let load_result = tokio::task::spawn_blocking(move || -> Result<LoadedCore, MullamaError> {
-            let model = Arc::new(Model::load_with_params(&path, model_params)?);
+        let load_result =
+            tokio::task::spawn_blocking(move || -> Result<LoadedCore, MullamaError> {
+                let model = Arc::new(Model::load_with_params(&path, model_params)?);
 
-            let mut ctx_params = ContextParams {
-                n_ctx: context_size,
-                n_threads: threads,
-                n_threads_batch: threads,
-                ..ContextParams::default()
-            };
-            ctx_params.flash_attn_type = if flash_attn {
-                crate::sys::llama_flash_attn_type::LLAMA_FLASH_ATTN_TYPE_ENABLED
-            } else {
-                // Match llama.cpp and Ollama defaults: choose the supported
-                // implementation automatically unless explicitly enabled.
-                crate::sys::llama_flash_attn_type::LLAMA_FLASH_ATTN_TYPE_AUTO
-            };
-            if let Some(ref k) = cache_type_k {
-                if let Some(kt) = crate::context::KvCacheType::from_str(k) {
-                    ctx_params.type_k = kt;
+                let mut ctx_params = ContextParams {
+                    n_ctx: context_size,
+                    n_threads: threads,
+                    n_threads_batch: threads,
+                    ..ContextParams::default()
+                };
+                ctx_params.flash_attn_type = if flash_attn {
+                    crate::sys::llama_flash_attn_type::LLAMA_FLASH_ATTN_TYPE_ENABLED
+                } else {
+                    // Match llama.cpp and Ollama defaults: choose the supported
+                    // implementation automatically unless explicitly enabled.
+                    crate::sys::llama_flash_attn_type::LLAMA_FLASH_ATTN_TYPE_AUTO
+                };
+                if let Some(ref k) = cache_type_k {
+                    if let Some(kt) = crate::context::KvCacheType::from_str(k) {
+                        ctx_params.type_k = kt;
+                    }
                 }
-            }
-            if let Some(ref v) = cache_type_v {
-                if let Some(vt) = crate::context::KvCacheType::from_str(v) {
-                    ctx_params.type_v = vt;
+                if let Some(ref v) = cache_type_v {
+                    if let Some(vt) = crate::context::KvCacheType::from_str(v) {
+                        ctx_params.type_v = vt;
+                    }
                 }
-            }
-            if let Some(base) = rope_freq_base {
-                ctx_params.rope_freq_base = base;
-            }
-            if let Some(scale) = rope_freq_scale {
-                ctx_params.rope_freq_scale = scale;
-            }
-            if let Some(batch) = n_batch {
-                ctx_params.n_batch = batch;
-            }
-            if let Some(ubatch) = n_ubatch {
-                ctx_params.n_ubatch = ubatch;
-            }
-            if let Some(seq_max) = n_seq_max {
-                ctx_params.n_seq_max = seq_max;
-            }
-            if let Some(thold) = defrag_thold {
-                ctx_params.defrag_thold = thold;
-            }
+                if let Some(base) = rope_freq_base {
+                    ctx_params.rope_freq_base = base;
+                }
+                if let Some(scale) = rope_freq_scale {
+                    ctx_params.rope_freq_scale = scale;
+                }
+                if let Some(batch) = n_batch {
+                    ctx_params.n_batch = batch;
+                }
+                if let Some(ubatch) = n_ubatch {
+                    ctx_params.n_ubatch = ubatch;
+                }
+                if let Some(seq_max) = n_seq_max {
+                    ctx_params.n_seq_max = seq_max;
+                }
+                if let Some(thold) = defrag_thold {
+                    ctx_params.defrag_thold = thold;
+                }
 
-            let context = Context::new(model.clone(), ctx_params.clone())?;
+                let context = Context::new(model.clone(), ctx_params.clone())?;
 
-            Ok(LoadedCore {
-                model,
-                context,
-                ctx_params,
+                Ok(LoadedCore {
+                    model,
+                    context,
+                    ctx_params,
+                })
             })
-        }).await.map_err(|e| MullamaError::OperationFailed(format!("Model loading task failed: {}", e)))??;
+            .await
+            .map_err(|e| {
+                MullamaError::OperationFailed(format!("Model loading task failed: {}", e))
+            })??;
 
-        let LoadedCore { model, context, ctx_params } = load_result;
+        let LoadedCore {
+            model,
+            context,
+            ctx_params,
+        } = load_result;
         // Keep a clone for potential reuse by the Phase-C batched scheduler
         // (created after `ctx_params` moves into `LoadedModel::new` below).
         let batched_seed_params = ctx_params.clone();
 
         #[cfg(feature = "multimodal")]
         let mtmd_context = if let Some(ref mmproj_path) = config.mmproj_path {
-            let mut mtmd_params = MtmdParams::default();
-            mtmd_params.n_threads = config.threads;
+            let mtmd_params = MtmdParams {
+                n_threads: config.threads,
+                ..Default::default()
+            };
             match MtmdContext::new(mmproj_path, &model, mtmd_params) {
                 Ok(ctx) => {
                     eprintln!(
@@ -244,11 +255,7 @@ impl ModelManager {
                     let available = total.saturating_sub(used);
                     let usable = (available as f64 * 0.8) as u64;
                     let headroom = usable.saturating_sub(model_bytes);
-                    let computed = if per_slot_kv > 0 {
-                        headroom / per_slot_kv
-                    } else {
-                        16
-                    };
+                    let computed = headroom.checked_div(per_slot_kv).unwrap_or(16);
                     let computed = computed.clamp(4, 32) as u32;
                     if computed != 16 {
                         tracing::info!(
@@ -275,9 +282,11 @@ impl ModelManager {
                 MullamaError::OperationFailed(format!("batched context spawn task failed: {}", e))
             })??;
             let (model_for_batch, batched_ctx) = spawn_result;
-            let shutdown = self.shutdown.lock().clone().unwrap_or_else(|| {
-                Arc::new(AtomicBool::new(false))
-            });
+            let shutdown = self
+                .shutdown
+                .lock()
+                .clone()
+                .unwrap_or_else(|| Arc::new(AtomicBool::new(false)));
             let memory_monitor = self.memory_monitor.lock().clone();
             let handle = crate::daemon::server::spawn_batcher(
                 model_for_batch,

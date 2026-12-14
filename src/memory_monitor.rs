@@ -595,16 +595,14 @@ pub fn get_system_memory() -> Option<(u64, u64)> {
 /// Get GPU memory usage (used, total) in bytes
 /// Returns None if no GPU is available or query fails
 fn get_gpu_memory() -> Option<(u64, u64)> {
-    get_cuda_memory_via_nvidia_smi().or_else(|| {
-        #[cfg(target_os = "macos")]
-        {
-            get_metal_memory()
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            None
-        }
-    })
+    #[cfg(target_os = "macos")]
+    {
+        get_cuda_memory_via_nvidia_smi().or_else(get_metal_memory)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        get_cuda_memory_via_nvidia_smi()
+    }
 }
 
 fn get_cuda_memory_via_nvidia_smi() -> Option<(u64, u64)> {

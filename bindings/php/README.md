@@ -2,7 +2,7 @@
 
 [![Packagist Version](https://img.shields.io/packagist/v/mullama/mullama)](https://packagist.org/packages/mullama/mullama)
 [![PHP Version](https://img.shields.io/packagist/php-v/mullama/mullama)](https://packagist.org/packages/mullama/mullama)
-[![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue.svg)](https://github.com/local-llm-net/mullama/blob/main/LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/local-llm-net/mullama/blob/main/LICENSE)
 
 ## What is Mullama for PHP?
 
@@ -29,7 +29,9 @@ Use it from a Laravel or Symfony app to add chat, RAG, or local AI features with
 ## Install
 
 ```bash
-composer require mullama/mullama
+# Not on Packagist yet (see #20). Use a clone of this repository as a path repository:
+composer config repositories.mullama path /path/to/mullama/bindings/php
+composer require "mullama/mullama:*@dev"
 ```
 
 Then point the runtime at the FFI library:
@@ -315,4 +317,4 @@ MIT
 | [cllm](https://github.com/local-llm-net/cllm) | C | Bare-metal unikernel — boots straight into inference |
 | [zigllm](https://github.com/local-llm-net/zigllm) | Zig | Learn LLMs by building one, from tensors to text |
 
-🌐 [www.local-llm.net](https://www.local-llm.net) · 📚 [docs.local-llm.net](https://docs.local-llm.net) · 🐙 [github.com/local-llm.net](https://github.com/local-llm.net)
+🌐 [www.local-llm.net](https://www.local-llm.net) · 📚 [docs.local-llm.net](https://docs.local-llm.net) · 🐙 [github.com/local-llm-net](https://github.com/local-llm-net)

@@ -16,8 +16,14 @@
 //! ## Example
 //!
 //! ```rust,no_run
-//! use axum::{Router, routing::post};
+//! use axum::{
+//!     error_handling::HandleErrorLayer,
+//!     http::StatusCode,
+//!     routing::{get, post},
+//!     BoxError, Router,
+//! };
 //! use mullama::web::{AppState, handlers, middleware};
+//! use tower::ServiceBuilder;
 //!
 //! #[tokio::main]
 //! async fn main() {
@@ -35,7 +41,14 @@
 //!         .route("/tokenize", post(handlers::tokenize))
 //!         .route("/health", get(handlers::health))
 //!         .layer(middleware::cors())
-//!         .layer(middleware::timeout())
+//!         .layer(
+//!             ServiceBuilder::new()
+//!                 // A timed-out request is an error; turn it into a 408.
+//!                 .layer(HandleErrorLayer::new(|_: BoxError| async {
+//!                     StatusCode::REQUEST_TIMEOUT
+//!                 }))
+//!                 .layer(middleware::timeout()),
+//!         )
 //!         .with_state(state);
 //!
 //!     // Start the server

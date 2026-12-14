@@ -91,11 +91,7 @@ impl PromptLookupStats {
 /// copying what followed. Returns an empty vec when there's no match.
 ///
 /// Pure and deterministic — unit tested without a model.
-pub fn propose_draft(
-    context_tokens: &[TokenId],
-    ngram: usize,
-    max_draft: usize,
-) -> Vec<TokenId> {
+pub fn propose_draft(context_tokens: &[TokenId], ngram: usize, max_draft: usize) -> Vec<TokenId> {
     if ngram == 0 || max_draft == 0 || context_tokens.len() <= ngram {
         return Vec::new();
     }
@@ -264,11 +260,11 @@ pub fn generate_greedy_baseline(
     max_new: usize,
 ) -> Result<Vec<TokenId>, MullamaError> {
     let mut generated = Vec::with_capacity(max_new);
-    let mut next_pos = prompt_tokens.len() as i32;
+    let start_pos = prompt_tokens.len() as i32;
     let mut last = *prompt_tokens.last().expect("non-empty prompt");
     // Roll back and re-decode the last prompt token to read its argmax.
-    context.kv_cache_seq_rm(0, next_pos - 1, -1);
-    for _ in 0..max_new {
+    context.kv_cache_seq_rm(0, start_pos - 1, -1);
+    for next_pos in (start_pos..).take(max_new) {
         let am = context.decode_batch_argmax(&[last], next_pos - 1)?;
         let tok = am[0];
         if model.token_is_eog(tok) {
@@ -276,7 +272,6 @@ pub fn generate_greedy_baseline(
         }
         generated.push(tok);
         last = tok;
-        next_pos += 1;
     }
     Ok(generated)
 }
@@ -357,11 +352,13 @@ mod tests {
 
     #[test]
     fn stats_acceptance_and_speedup() {
-        let mut s = PromptLookupStats::default();
-        s.rounds = 4;
-        s.drafted = 12;
-        s.accepted = 9;
-        s.emitted = 16;
+        let s = PromptLookupStats {
+            rounds: 4,
+            drafted: 12,
+            accepted: 9,
+            emitted: 16,
+            ..Default::default()
+        };
         assert!((s.acceptance_rate() - 0.75).abs() < 1e-6);
         assert!((s.tokens_per_pass() - 4.0).abs() < 1e-6);
     }

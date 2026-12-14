@@ -344,6 +344,12 @@ impl Default for MultimodalGenerationParams {
     }
 }
 
+impl Default for MultimodalInput {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl MultimodalInput {
     /// Create a new multimodal input
     pub fn new() -> Self {
@@ -426,7 +432,7 @@ impl ImageInput {
     #[cfg(feature = "multimodal")]
     pub fn from_path<P: AsRef<std::path::Path>>(path: P) -> Result<Self, MullamaError> {
         let path = path.as_ref();
-        let reader = image::io::Reader::open(path).map_err(|e| {
+        let reader = image::ImageReader::open(path).map_err(|e| {
             MullamaError::IoError(std::io::Error::new(
                 e.kind(),
                 format!("Failed to open image {}: {}", path.display(), e),
@@ -863,7 +869,7 @@ impl VideoScaler {
             width,
             height,
             ffmpeg_sys_next::AVPixelFormat::AV_PIX_FMT_RGB24,
-            ffmpeg_sys_next::SwsFlags::SWS_BILINEAR as i32,
+            ffmpeg_sys_next::SWS_BILINEAR,
             std::ptr::null_mut(),
             std::ptr::null_mut(),
             std::ptr::null(),
@@ -984,7 +990,7 @@ unsafe fn ensure_video_scaler<'a>(
         )));
     }
 
-    let needs_rebuild = scaler.as_ref().map_or(true, |scaler| {
+    let needs_rebuild = scaler.as_ref().is_none_or(|scaler| {
         scaler.width != width
             || scaler.height != height
             || scaler.source_format as i32 != source_format as i32

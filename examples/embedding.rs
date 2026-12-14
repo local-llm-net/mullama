@@ -17,9 +17,11 @@ fn main() -> Result<(), MullamaError> {
     println!("Demonstrating embedding API...");
 
     println!("Creating context parameters for embeddings...");
-    let mut context_params = ContextParams::default();
-    context_params.embeddings = true;
-    context_params.n_ctx = 2048;
+    let context_params = ContextParams {
+        embeddings: true,
+        n_ctx: 2048,
+        ..Default::default()
+    };
     println!(" Context parameters configured for embeddings");
     println!("   Embeddings enabled: {}", context_params.embeddings);
     println!("   Context size: {}", context_params.n_ctx);

@@ -40,7 +40,7 @@ pip install target/wheels/mullama-*.whl
 
 !!! info "Build Requirements"
     - Python >= 3.8
-    - Rust toolchain (1.75+)
+    - Rust toolchain (1.89+)
     - NumPy (for embedding operations)
     - System dependencies (see [Platform Setup](../getting-started/platform-setup.md))
     - For GPU support, set `LLAMA_CUDA=1`, `LLAMA_METAL=1`, etc. before building

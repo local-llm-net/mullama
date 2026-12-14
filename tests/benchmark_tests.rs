@@ -5,10 +5,7 @@
 //! regression testing.
 
 use mullama::*;
-use std::{
-    thread,
-    time::Instant,
-};
+use std::{thread, time::Instant};
 
 const BENCHMARK_ITERATIONS: usize = 1000;
 
@@ -462,6 +459,13 @@ mod ffi_benchmarks {
 
     #[test]
     fn benchmark_backend_init_free() {
+        // The first init dlopen()s the ggml backends (the CPU variants on
+        // Linux); measure the init/free cycle, not that one-time load.
+        unsafe {
+            sys::llama_backend_init();
+            sys::llama_backend_free();
+        }
+
         let start = Instant::now();
 
         for _ in 0..(BENCHMARK_ITERATIONS / 100) {
@@ -816,8 +820,8 @@ mod performance_regression_tests {
         // Create and drop many parameters
         for _ in 0..iterations {
             let model_params = ModelParams::default();
-            let context_params = ContextParams::default();
-            let sampler_params = SamplerParams::default();
+            let _context_params = ContextParams::default();
+            let _sampler_params = SamplerParams::default();
 
             // Create complex structures
             let mut complex_model = model_params;
@@ -829,8 +833,6 @@ mod performance_regression_tests {
 
             // These should be dropped cleanly
             drop(complex_model);
-            drop(context_params);
-            drop(sampler_params);
         }
 
         // If we reach here without crashing, no obvious memory issues

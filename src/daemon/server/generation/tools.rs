@@ -132,18 +132,16 @@ mod tests {
     fn none_and_auto_and_missing_choice_yield_no_grammar() {
         let tools = vec![tool("get_weather")];
         assert!(resolve_tool_grammar(Some(&tools), None).is_none());
-        assert!(resolve_tool_grammar(
-            Some(&tools),
-            Some(&ToolChoice::Mode("auto".into()))
-        )
-        .is_none());
-        assert!(resolve_tool_grammar(
-            Some(&tools),
-            Some(&ToolChoice::Mode("none".into()))
-        )
-        .is_none());
+        assert!(
+            resolve_tool_grammar(Some(&tools), Some(&ToolChoice::Mode("auto".into()))).is_none()
+        );
+        assert!(
+            resolve_tool_grammar(Some(&tools), Some(&ToolChoice::Mode("none".into()))).is_none()
+        );
         // No tools at all.
-        assert!(resolve_tool_grammar(Some(&[]), Some(&ToolChoice::Mode("required".into()))).is_none());
+        assert!(
+            resolve_tool_grammar(Some(&[]), Some(&ToolChoice::Mode("required".into()))).is_none()
+        );
         assert!(resolve_tool_grammar(None, Some(&ToolChoice::Mode("required".into()))).is_none());
     }
 
@@ -173,7 +171,10 @@ mod tests {
         )
         .expect("specific -> grammar");
         assert!(g.contains(r#"\"send_email\""#));
-        assert!(!g.contains(r#"\"get_weather\""#), "must not allow the other tool");
+        assert!(
+            !g.contains(r#"\"get_weather\""#),
+            "must not allow the other tool"
+        );
     }
 
     #[test]
@@ -195,17 +196,21 @@ mod tests {
     fn synthesized_grammar_compiles_as_gbnf() {
         // The grammar must be loadable by the grammar engine (well-formed GBNF).
         let tools = vec![tool("get_weather"), tool("do_thing")];
-        let g = resolve_tool_grammar(Some(&tools), Some(&ToolChoice::Mode("required".into())))
-            .unwrap();
+        let g =
+            resolve_tool_grammar(Some(&tools), Some(&ToolChoice::Mode("required".into()))).unwrap();
         let parsed = crate::grammar::Grammar::from_gbnf(&g);
-        assert!(parsed.is_ok(), "synthesized GBNF must parse: {:?}", parsed.err());
+        assert!(
+            parsed.is_ok(),
+            "synthesized GBNF must parse: {:?}",
+            parsed.err()
+        );
     }
 
     #[test]
     fn tool_name_with_special_chars_is_escaped() {
         let tools = vec![tool("weird\"name")];
-        let g = resolve_tool_grammar(Some(&tools), Some(&ToolChoice::Mode("required".into())))
-            .unwrap();
+        let g =
+            resolve_tool_grammar(Some(&tools), Some(&ToolChoice::Mode("required".into()))).unwrap();
         // Should still parse despite the embedded quote.
         assert!(crate::grammar::Grammar::from_gbnf(&g).is_ok());
     }

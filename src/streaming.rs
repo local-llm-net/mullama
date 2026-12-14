@@ -86,13 +86,17 @@ pub struct StreamConfig {
 #[cfg(feature = "streaming")]
 impl Default for StreamConfig {
     fn default() -> Self {
-        let mut sampler_params = SamplerParams::default();
-        sampler_params.temperature = 0.7;
-        sampler_params.top_k = 40;
-        sampler_params.top_p = 0.9;
+        let sampler_params = SamplerParams {
+            temperature: 0.7,
+            top_k: 40,
+            top_p: 0.9,
+            ..Default::default()
+        };
 
-        let mut context_params = ContextParams::default();
-        context_params.n_ctx = 2048;
+        let context_params = ContextParams {
+            n_ctx: 2048,
+            ..Default::default()
+        };
 
         Self {
             max_tokens: 100,
@@ -214,14 +218,17 @@ impl TokenStream {
 
         // Decode prompt and create context in a blocking task
         let model_arc = model.model().clone();
-        let context = model.create_context_async(config.context_params.clone()).await?;
+        let context = model
+            .create_context_async(config.context_params.clone())
+            .await?;
         let sampler = config.sampler_params.build_chain(model.model().clone())?;
         let max_tokens = config.max_tokens;
         let include_probabilities = config.include_probabilities;
 
         // Run the entire generation loop in spawn_blocking to avoid
         // blocking the tokio runtime. Bridge tokens via std::sync::mpsc.
-        let (blocking_tx, blocking_rx) = std::sync::mpsc::channel::<Result<TokenData, MullamaError>>();
+        let (blocking_tx, blocking_rx) =
+            std::sync::mpsc::channel::<Result<TokenData, MullamaError>>();
 
         let handle = tokio::spawn(async move {
             // Forward tokens from the blocking task's std channel to the async channel
@@ -243,9 +250,7 @@ impl TokenStream {
             }
 
             let mut sampler = sampler;
-            let mut position: usize = 0;
-
-            for token_pos in 0..max_tokens {
+            for position in 0..max_tokens {
                 // Sample next token from the context's logits
                 let next_token = sampler.sample(&mut ctx, -1);
                 sampler.accept(next_token);
@@ -267,7 +272,7 @@ impl TokenStream {
 
                 // Check for end of generation using proper EOS detection
                 let is_eog = model_arc.token_is_eog(next_token);
-                let is_final = is_eog || token_pos == max_tokens - 1;
+                let is_final = is_eog || position == max_tokens - 1;
 
                 // Convert token to text
                 let text = match model_arc.token_to_str(next_token, 0, false) {
@@ -303,8 +308,6 @@ impl TokenStream {
                     let _ = blocking_tx.send(Err(e));
                     return;
                 }
-
-                position += 1;
             }
         });
 
@@ -346,11 +349,12 @@ impl TokenStream {
                         word_buffer.push_str(&token_data.text);
 
                         // Check for word boundaries (simplified)
-                        if token_data.text.contains(' ') || token_data.text.contains('\n') || token_data.is_final {
-                            if !word_buffer.trim().is_empty() {
-                                yield Ok(word_buffer.clone());
-                                word_buffer.clear();
-                            }
+                        let at_boundary = token_data.text.contains(' ')
+                            || token_data.text.contains('\n')
+                            || token_data.is_final;
+                        if at_boundary && !word_buffer.trim().is_empty() {
+                            yield Ok(word_buffer.clone());
+                            word_buffer.clear();
                         }
                     }
                     Err(e) => yield Err(e),

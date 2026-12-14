@@ -57,7 +57,7 @@ impl PyEmbeddingGenerator {
                     }
                 }
 
-                Ok(PyArray1::from_vec_bound(py, vec))
+                Ok(PyArray1::from_vec(py, vec))
             }
             None => Err(PyRuntimeError::new_err("No embeddings available")),
         }
@@ -85,13 +85,13 @@ impl PyEmbeddingGenerator {
                         }
                     }
 
-                    embeddings.push(PyArray1::from_vec_bound(py, vec).to_object(py));
+                    embeddings.push(PyArray1::from_vec(py, vec).into_any().unbind());
                 }
                 None => return Err(PyRuntimeError::new_err("No embeddings available")),
             }
         }
 
-        Ok(PyList::new_bound(py, embeddings).unbind())
+        Ok(PyList::new(py, embeddings)?.unbind())
     }
 
     #[getter]

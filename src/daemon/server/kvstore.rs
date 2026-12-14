@@ -82,16 +82,17 @@ impl KvStore {
         let db = sled::open(path)?;
         let blobs = db.open_tree("blobs")?;
         let manifest = db.open_tree("manifest")?;
-        Ok(Self { db, blobs, manifest })
+        Ok(Self {
+            db,
+            blobs,
+            manifest,
+        })
     }
 
     /// Compatibility digest over the params that change the cached K/V bytes
     /// or their layout. Two contexts with the same digest can safely share a
     /// blob; different digests cannot.
-    pub(crate) fn compat_digest(
-        model_path: &str,
-        ctx: &ContextParams,
-    ) -> String {
+    pub(crate) fn compat_digest(model_path: &str, ctx: &ContextParams) -> String {
         let mut h = Sha256::new();
         h.update(b"mullama-kv-v1|");
         h.update(model_path.as_bytes());
@@ -133,10 +134,15 @@ impl KvStore {
         }
         let token_hash = content_hash(tokens);
         // Content-addressed: write the blob only if absent (dedup).
-        if self.blobs.get(token_hash.as_bytes()).ok().flatten().is_none() {
-            if self.blobs.insert(token_hash.as_bytes(), seq_state).is_err() {
-                return;
-            }
+        if self
+            .blobs
+            .get(token_hash.as_bytes())
+            .ok()
+            .flatten()
+            .is_none()
+            && self.blobs.insert(token_hash.as_bytes(), seq_state).is_err()
+        {
+            return;
         }
         let entry = Manifest {
             model_alias: model_alias.to_string(),
@@ -155,11 +161,7 @@ impl KvStore {
     /// Look up a session's persisted KV. Returns `None` if absent, if the
     /// compatibility digest no longer matches, or if the blob can't be read —
     /// in every such case the caller must fall back to a full decode.
-    pub(crate) fn get(
-        &self,
-        session_id: &str,
-        compat_digest: &str,
-    ) -> Option<RestoredKv> {
+    pub(crate) fn get(&self, session_id: &str, compat_digest: &str) -> Option<RestoredKv> {
         let bytes = self.manifest.get(session_id.as_bytes()).ok()??;
         let entry: Manifest = serde_json::from_slice(&bytes).ok()?;
         if entry.compat_digest != compat_digest {
@@ -212,7 +214,7 @@ impl KvStore {
 fn content_hash(tokens: &[TokenId]) -> String {
     let mut h = Sha256::new();
     for t in tokens {
-        h.update(i32::from(*t).to_le_bytes());
+        h.update(t.to_le_bytes());
     }
     hex(&h.finalize())
 }

@@ -52,6 +52,7 @@ mod openai;
 mod protocol;
 pub mod provider;
 pub mod registry;
+pub mod remote;
 mod server;
 pub mod spawn;
 pub mod store;
@@ -64,8 +65,8 @@ pub use protocol::{
     ChatCompletionResponse as IpcChatCompletionResponse, ChatMessage,
     CompletionChoice as IpcCompletionChoice, CompletionParams,
     CompletionResponse as IpcCompletionResponse, DaemonStats, DaemonStatus, EmbeddingInput,
-    ErrorCode, MessageContent, ModelDetailedStats, ModelInfo, ModelLoadParams, ModelStatus, Request, Response,
-    Usage,
+    ErrorCode, MessageContent, ModelDetailedStats, ModelInfo, ModelLoadParams, ModelStatus,
+    Request, Response, Usage,
 };
 
 // Model management

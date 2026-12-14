@@ -3,9 +3,26 @@ use serde::Serialize;
 
 use super::AppState;
 
-/// GET /health
-pub(super) async fn health() -> &'static str {
-    "ok"
+/// GET /health (unauthenticated)
+///
+/// `{"status":"ok","kind":"mullama","version":…,"model_loaded":bool}` plus
+/// `auth_required`, so clients (and the pairing flow) can probe a server
+/// before they have a token. Reveals nothing secret.
+pub(super) async fn health(State(daemon): State<AppState>) -> Json<serde_json::Value> {
+    Json(health_body(
+        !daemon.models.list().is_empty(),
+        daemon.config.http.enforce_api_key,
+    ))
+}
+
+pub(super) fn health_body(model_loaded: bool, auth_required: bool) -> serde_json::Value {
+    serde_json::json!({
+        "status": "ok",
+        "kind": crate::daemon::remote::pairing::KIND,
+        "version": env!("CARGO_PKG_VERSION"),
+        "model_loaded": model_loaded,
+        "auth_required": auth_required,
+    })
 }
 
 /// GET /status
@@ -157,4 +174,20 @@ pub(super) async fn api_system_status(State(daemon): State<AppState>) -> Json<Sy
         models_loaded: models.len(),
         http_endpoint,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::health_body;
+
+    #[test]
+    fn health_body_has_spec_fields() {
+        let body = health_body(true, true);
+        assert_eq!(body["status"], "ok");
+        assert_eq!(body["kind"], "mullama");
+        assert_eq!(body["version"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(body["model_loaded"], true);
+        assert_eq!(body["auth_required"], true);
+        assert_eq!(health_body(false, false)["model_loaded"], false);
+    }
 }

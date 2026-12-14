@@ -72,7 +72,10 @@ async fn main() -> Result<(), MullamaError> {
         let addr: SocketAddr = "127.0.0.1:3000"
             .parse()
             .map_err(|e| MullamaError::ConfigError(format!("Invalid listen address: {}", e)))?;
-        println!("To run the service, bind a listener and serve this router at http://{}", addr);
+        println!(
+            "To run the service, bind a listener and serve this router at http://{}",
+            addr
+        );
 
         let _app = app;
     }

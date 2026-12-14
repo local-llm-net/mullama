@@ -113,9 +113,7 @@ impl Batch {
 
     /// Check if the batch is empty
     pub fn is_empty(&self) -> bool {
-        self.inner
-            .as_ref()
-            .map_or(true, |batch| batch.n_tokens == 0)
+        self.inner.as_ref().is_none_or(|batch| batch.n_tokens == 0)
     }
 }
 

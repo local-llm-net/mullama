@@ -3,20 +3,15 @@ use crate::memory_monitor::MemoryConfig;
 use super::super::{models::DEFAULT_CONTEXT_POOL_SIZE, DEFAULT_HTTP_PORT, DEFAULT_SOCKET};
 
 /// Policy for handling model eviction when resource limits are reached
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum EvictionPolicy {
     /// Evict least-recently-used model when at limit
+    #[default]
     Lru,
     /// Never auto-evict, return error at limit
     Manual,
     /// No limits enforced
     None,
-}
-
-impl Default for EvictionPolicy {
-    fn default() -> Self {
-        Self::Lru
-    }
 }
 
 /// HTTP server configuration

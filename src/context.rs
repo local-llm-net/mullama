@@ -318,8 +318,8 @@ impl Context {
         let mut batch = unsafe { sys::llama_batch_init(n as i32, 0, 1) };
         let mut seq_id_zero: i32 = 0;
         unsafe {
-            for i in 0..n {
-                *batch.token.add(i) = tokens[i] as sys::llama_token;
+            for (i, &token) in tokens.iter().enumerate() {
+                *batch.token.add(i) = token as sys::llama_token;
                 *batch.pos.add(i) = start_pos + i as i32;
                 *batch.n_seq_id.add(i) = 1;
                 *(*batch.seq_id.add(i)).add(0) = seq_id_zero;

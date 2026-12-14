@@ -39,17 +39,21 @@ fn main() -> Result<(), MullamaError> {
     println!("   Context size: {}", model.n_ctx_train());
 
     // Create context
-    let mut ctx_params = ContextParams::default();
-    ctx_params.n_ctx = 2048;
-    ctx_params.n_batch = 512;
+    let ctx_params = ContextParams {
+        n_ctx: 2048,
+        n_batch: 512,
+        ..Default::default()
+    };
 
     let mut context = Context::new(model.clone(), ctx_params)?;
 
     // Set up sampling
-    let mut sampler_params = SamplerParams::default();
-    sampler_params.temperature = 0.7;
-    sampler_params.top_k = 40;
-    sampler_params.top_p = 0.9;
+    let sampler_params = SamplerParams {
+        temperature: 0.7,
+        top_k: 40,
+        top_p: 0.9,
+        ..Default::default()
+    };
 
     let mut sampler = sampler_params.build_chain(model.clone())?;
 

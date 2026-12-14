@@ -233,7 +233,12 @@ pub(crate) async fn run_model_with_prompt(
                 tool_call_id: None,
             });
 
-            match client.chat_completion(conversation.clone(), Some(&model_alias), max_tokens, temperature) {
+            match client.chat_completion(
+                conversation.clone(),
+                Some(&model_alias),
+                max_tokens,
+                temperature,
+            ) {
                 Ok(result) => {
                     println!("{}", result.text);
                     conversation.push(ChatMessage {

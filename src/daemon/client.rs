@@ -179,6 +179,7 @@ impl DaemonClient {
     }
 
     /// Load a model with full configuration options
+    #[allow(clippy::too_many_arguments)]
     pub fn load_model_full(
         &self,
         alias: &str,

@@ -45,20 +45,24 @@ impl ChatSession {
         println!("  Context size: {}", model.n_ctx_train());
 
         // Create context with reasonable defaults
-        let mut ctx_params = ContextParams::default();
-        ctx_params.n_ctx = 4096;
-        ctx_params.n_batch = 512;
-        ctx_params.n_threads = num_cpus::get() as i32;
+        let ctx_params = ContextParams {
+            n_ctx: 4096,
+            n_batch: 512,
+            n_threads: num_cpus::get() as i32,
+            ..Default::default()
+        };
 
         let context = Context::new(model.clone(), ctx_params)?;
 
         // Set up sampling for natural conversation
-        let mut sampler_params = SamplerParams::default();
-        sampler_params.temperature = 0.7; // Natural but focused
-        sampler_params.top_k = 40; // Good variety
-        sampler_params.top_p = 0.9; // Nucleus sampling
-        sampler_params.penalty_repeat = 1.1; // Avoid repetition
-        sampler_params.penalty_last_n = 64; // Look back 64 tokens
+        let sampler_params = SamplerParams {
+            temperature: 0.7,    // Natural but focused
+            top_k: 40,           // Good variety
+            top_p: 0.9,          // Nucleus sampling
+            penalty_repeat: 1.1, // Avoid repetition
+            penalty_last_n: 64,  // Look back 64 tokens
+            ..Default::default()
+        };
 
         let sampler = sampler_params.build_chain(model.clone())?;
 
@@ -162,7 +166,7 @@ impl ChatSession {
         println!(); // New line after response
 
         // Add assistant response to history
-        self.add_message("Assistant", &response.trim().to_string());
+        self.add_message("Assistant", response.trim());
 
         Ok(response.trim().to_string())
     }
@@ -361,9 +365,11 @@ fn advanced_chat_example() -> Result<(), MullamaError> {
 
     let model = std::sync::Arc::new(Model::load("path/to/model.gguf")?);
 
-    let mut ctx_params = ContextParams::default();
-    ctx_params.n_ctx = 8192; // Longer context for complex conversations
-    ctx_params.n_batch = 1024; // Larger batch size
+    let ctx_params = ContextParams {
+        n_ctx: 8192,   // Longer context for complex conversations
+        n_batch: 1024, // Larger batch size
+        ..Default::default()
+    };
 
     let mut context = Context::new(model.clone(), ctx_params)?;
 

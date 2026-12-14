@@ -399,9 +399,7 @@ pub use capabilities::{
 pub use context::{Context, ContextParams, KvCacheType};
 pub use embedding::{EmbeddingUtil, Embeddings};
 pub use error::MullamaError;
-pub use memory::{
-    ConstrainedMemoryConfig, MemoryManager, recommend_constrained_config,
-};
+pub use memory::{recommend_constrained_config, ConstrainedMemoryConfig, MemoryManager};
 pub use memory_monitor::{
     MemoryConfig, MemoryMonitor, MemoryPressure, MemoryStats, RecoveryManager, RecoveryResult,
     RecoveryStrategy,

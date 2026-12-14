@@ -88,7 +88,7 @@ Pre-built artifacts ship for every release:
 ## Building from source
 
 Prerequisites:
-- Rust toolchain (1.75+)
+- Rust toolchain (1.89+)
 - System dependencies (audio + image + ffmpeg dev packages — see the [top-level README](../README.md#contributing))
 - Language tooling:
   - Python — `pip install maturin`
@@ -150,4 +150,4 @@ MIT
 | [cllm](https://github.com/local-llm-net/cllm) | C | Bare-metal unikernel — boots straight into inference |
 | [zigllm](https://github.com/local-llm-net/zigllm) | Zig | Learn LLMs by building one, from tensors to text |
 
-🌐 [www.local-llm.net](https://www.local-llm.net) · 📚 [docs.local-llm.net](https://docs.local-llm.net) · 🐙 [github.com/local-llm.net](https://github.com/local-llm.net)
+🌐 [www.local-llm.net](https://www.local-llm.net) · 📚 [docs.local-llm.net](https://docs.local-llm.net) · 🐙 [github.com/local-llm-net](https://github.com/local-llm-net)

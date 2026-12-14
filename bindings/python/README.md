@@ -2,7 +2,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/mullama)](https://pypi.org/project/mullama/)
 [![Python versions](https://img.shields.io/pypi/pyversions/mullama)](https://pypi.org/project/mullama/)
-[![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue.svg)](https://github.com/local-llm-net/mullama/blob/main/LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/local-llm-net/mullama/blob/main/LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/local-llm-net/mullama/ci.yml?branch=main&label=CI)](https://github.com/local-llm-net/mullama/actions)
 
 ## What is Mullama for Python?
@@ -28,10 +28,14 @@ Use it as a drop-in alternative to `llama-cpp-python` or `ollama-python` when yo
 ## Install
 
 ```bash
-pip install mullama
+# Not on PyPI yet (see #20). Build and install the wheel from a clone of this repository:
+git clone --recursive https://github.com/local-llm-net/mullama
+cd mullama/bindings/python
+pip install maturin && maturin build --release --out dist
+pip install dist/mullama-*.whl
 ```
 
-Pre-built wheels are available for Python 3.8 – 3.12 on Linux x86_64, Linux aarch64, macOS x86_64, macOS aarch64 (Metal), and Windows x86_64. For GPU-accelerated builds, see [GPU acceleration](#gpu-acceleration) below.
+Pre-built wheels are not published yet; they are planned for Python 3.8 – 3.12 on Linux x86_64, Linux aarch64, macOS x86_64, macOS aarch64 (Metal), and Windows x86_64. For GPU-accelerated builds, see [GPU acceleration](#gpu-acceleration) below.
 
 ## Quick start
 
@@ -319,4 +323,4 @@ MIT
 | [cllm](https://github.com/local-llm-net/cllm) | C | Bare-metal unikernel — boots straight into inference |
 | [zigllm](https://github.com/local-llm-net/zigllm) | Zig | Learn LLMs by building one, from tensors to text |
 
-🌐 [www.local-llm.net](https://www.local-llm.net) · 📚 [docs.local-llm.net](https://docs.local-llm.net) · 🐙 [github.com/local-llm.net](https://github.com/local-llm.net)
+🌐 [www.local-llm.net](https://www.local-llm.net) · 📚 [docs.local-llm.net](https://docs.local-llm.net) · 🐙 [github.com/local-llm-net](https://github.com/local-llm-net)

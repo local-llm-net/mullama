@@ -135,9 +135,7 @@ impl Slot {
         if prompt_len == 0 {
             // Refuse zero-prompt; safer to fail fast than feed an empty batch.
             if let ReplySink::Buffered(Some(tx)) = reply {
-                let _ = tx.send(Err(MullamaError::GenerationError(
-                    "prompt is empty".into(),
-                )));
+                let _ = tx.send(Err(MullamaError::GenerationError("prompt is empty".into())));
             }
             return Ok(());
         }
@@ -174,7 +172,9 @@ impl Slot {
     /// Emit one sampled-token chunk on the streaming channel. No-op for
     /// buffered tasks. Called from the scheduler per-tick after sampling.
     pub(super) fn emit_token_chunk(&self, delta: String, token_id: TokenId) {
-        let Some(task) = self.task.as_ref() else { return };
+        let Some(task) = self.task.as_ref() else {
+            return;
+        };
         let ReplySink::Streaming {
             tx,
             request_id,

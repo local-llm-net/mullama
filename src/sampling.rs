@@ -900,5 +900,7 @@ pub const GRAMMAR_PREFILL_TAG: &str = "# mullama-prefill: ";
 fn grammar_prefill(gbnf: &str) -> Option<String> {
     let first = gbnf.lines().next()?;
     let json = first.strip_prefix(GRAMMAR_PREFILL_TAG)?;
-    serde_json::from_str::<String>(json).ok().filter(|s| !s.is_empty())
+    serde_json::from_str::<String>(json)
+        .ok()
+        .filter(|s| !s.is_empty())
 }

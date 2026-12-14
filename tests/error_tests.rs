@@ -40,10 +40,11 @@ mod model_error_tests {
 
     #[test]
     fn test_model_params_validation() {
-        let mut params = ModelParams::default();
-
-        // Test negative GPU layers (should be handled gracefully)
-        params.n_gpu_layers = -1;
+        let mut params = ModelParams {
+            // Test negative GPU layers (should be handled gracefully)
+            n_gpu_layers: -1,
+            ..Default::default()
+        };
         assert_eq!(params.n_gpu_layers, -1); // Should accept negative values
 
         // Test extreme values
@@ -89,10 +90,11 @@ mod model_error_tests {
 
     #[test]
     fn test_tensor_split_validation() {
-        let mut params = ModelParams::default();
-
-        // Test empty tensor split
-        params.tensor_split = vec![];
+        let mut params = ModelParams {
+            // Test empty tensor split
+            tensor_split: vec![],
+            ..Default::default()
+        };
         assert!(params.tensor_split.is_empty());
 
         // Test single value
@@ -115,10 +117,11 @@ mod context_error_tests {
 
     #[test]
     fn test_context_params_validation() {
-        let mut params = ContextParams::default();
-
-        // Test zero context size
-        params.n_ctx = 0;
+        let mut params = ContextParams {
+            // Test zero context size
+            n_ctx: 0,
+            ..Default::default()
+        };
         assert_eq!(params.n_ctx, 0);
 
         // Test extreme context sizes
@@ -145,10 +148,11 @@ mod context_error_tests {
 
     #[test]
     fn test_context_sequence_limits() {
-        let mut params = ContextParams::default();
-
-        // Test zero sequences
-        params.n_seq_max = 0;
+        let mut params = ContextParams {
+            // Test zero sequences
+            n_seq_max: 0,
+            ..Default::default()
+        };
         assert_eq!(params.n_seq_max, 0);
 
         // Test single sequence
@@ -166,10 +170,11 @@ mod context_error_tests {
 
     #[test]
     fn test_context_memory_constraints() {
-        let mut params = ContextParams::default();
-
-        // Test very large context with very large batch
-        params.n_ctx = 1_000_000;
+        let mut params = ContextParams {
+            // Test very large context with very large batch
+            n_ctx: 1_000_000,
+            ..Default::default()
+        };
         params.n_batch = 100_000;
         params.n_ubatch = 50_000;
 
@@ -186,10 +191,11 @@ mod sampling_error_tests {
 
     #[test]
     fn test_sampler_params_edge_cases() {
-        let mut params = SamplerParams::default();
-
-        // Test zero temperature
-        params.temperature = 0.0;
+        let mut params = SamplerParams {
+            // Test zero temperature
+            temperature: 0.0,
+            ..Default::default()
+        };
         assert_eq!(params.temperature, 0.0);
 
         // Test negative temperature

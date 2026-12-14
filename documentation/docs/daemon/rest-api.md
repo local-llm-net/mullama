@@ -498,7 +498,8 @@ curl http://localhost:8080/api/system/status
 
 ### Health Check
 
-Simple health check that returns 200 if the daemon is running and healthy.
+Health check that returns 200 if the daemon is running. It needs no API key, even when
+authentication is enforced, so clients can probe a server before they have a token.
 
 ```
 GET /health
@@ -514,7 +515,11 @@ curl http://localhost:8080/health
 
 ```json
 {
-  "status": "ok"
+  "status": "ok",
+  "kind": "mullama",
+  "version": "0.5.1",
+  "model_loaded": true,
+  "auth_required": false
 }
 ```
 

@@ -109,6 +109,16 @@ fn main() {
     // Build the C++ library using CMake
     let dst = build_llama_cpp(&llama_cpp_path);
 
+    // `links = "mullama"` metadata for dependents' build scripts
+    // (DEP_MULLAMA_INCLUDE, DEP_MULLAMA_LIB_DIR, DEP_MULLAMA_SHARED). Native
+    // code that uses ggml (whisper.cpp, stable-diffusion.cpp, ...) must be
+    // compiled against these headers and resolve its ggml_* symbols from
+    // this build: linking a second, statically built ggml into the same
+    // process makes the two copies interpose each other's symbols and crash.
+    println!("cargo:include={}", dst.join("include").display());
+    println!("cargo:lib_dir={}", dst.join("lib").display());
+    println!("cargo:shared={}", if shared_llama() { 1 } else { 0 });
+
     // C wrappers for helpers with by-value struct ABIs and for the C++
     // chat-template / tool-call code in llama.cpp's common library (shim/).
     build_shim(&llama_cpp_path, &dst);
@@ -603,12 +613,29 @@ fn build_llama_cpp(llama_cpp_path: &PathBuf) -> PathBuf {
         cmake_config.define("GGML_BACKEND_SHARED", "ON");
         cmake_config.define("GGML_CPU_ALL_VARIANTS", "ON");
         cmake_config.define("GGML_SCHED_MAX_COPIES", "4");
+        // Installed libraries find each other next to themselves
+        // (RUNPATH $ORIGIN): libllama -> libggml, and the dlopen'ed
+        // libggml-cpu-<isa>.so variants -> libggml-base. Without it the
+        // copies in target/<profile>/ only resolve through the executable's
+        // rpath, and AppImage tooling (linuxdeploy) refuses to bundle them.
+        cmake_config.define("CMAKE_INSTALL_RPATH", "$ORIGIN");
+        cmake_config.define("CMAKE_INSTALL_RPATH_USE_LINK_PATH", "OFF");
+        // ggml_backend_load_all() only looks for the CPU variants next to the
+        // executable and in the working directory. Test and example binaries
+        // don't live next to the copies in target/<profile>/, so without this
+        // they get no CPU backend at all (and every llama_supports_* call
+        // rescans both directories). Also search the install dir; binaries
+        // run from elsewhere fall back to the default search paths.
+        let backend_dir =
+            PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR is set by Cargo")).join("bin");
+        cmake_config.define("GGML_BACKEND_DIR", &backend_dir);
     } else {
         // Explicitly OFF so a CMake cache left by a shared build (same
         // OUT_DIR, different env) doesn't keep them on.
         cmake_config.define("GGML_BACKEND_DL", "OFF");
         cmake_config.define("GGML_BACKEND_SHARED", "OFF");
         cmake_config.define("GGML_CPU_ALL_VARIANTS", "OFF");
+        cmake_config.define("GGML_BACKEND_DIR", "");
     }
 
     // The common library (chat templates / tool-call parsing, see
@@ -757,10 +784,13 @@ fn link_shared_llama(dst: &Path) {
     println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN");
     println!("cargo:rustc-link-arg=-Wl,-rpath,{}", lib_dir.display());
 
+    // OUT_DIR is target/<profile>/build/mullama-<hash>/out, or with Cargo's
+    // newer build-dir layout target/<profile>/build/mullama/<hash>/out.
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR is set by Cargo"));
     let profile_dir = out_dir
         .ancestors()
-        .nth(3)
+        .find(|dir| dir.file_name().is_some_and(|name| name == "build"))
+        .and_then(Path::parent)
         .expect("OUT_DIR is under target/<profile>/build");
     let mut installed = std::collections::HashSet::new();
     for src_dir in [&lib_dir, &bin_dir] {

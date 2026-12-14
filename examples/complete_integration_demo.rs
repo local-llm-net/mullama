@@ -15,9 +15,7 @@ use std::{collections::HashMap, sync::Arc};
     feature = "websockets",
     feature = "multimodal"
 ))]
-use mullama::{
-    MullamaRuntime, MultimodalInput, TaskManager, WebSocketConfig, WebSocketServer,
-};
+use mullama::{MullamaRuntime, MultimodalInput, TaskManager, WebSocketConfig, WebSocketServer};
 
 #[tokio::main]
 async fn main() -> Result<(), MullamaError> {

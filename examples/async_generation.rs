@@ -47,7 +47,7 @@ async fn main() -> Result<(), MullamaError> {
         // println!("🧠 Context created with {} tokens capacity", 2048);
 
         // Generate text asynchronously
-        let prompts = vec![
+        let prompts = [
             "The future of artificial intelligence is",
             "In a world where technology advances rapidly,",
             "The most important aspect of machine learning is",
@@ -130,7 +130,7 @@ async fn demonstrate_async_patterns() -> Result<(), MullamaError> {
 
     // Pattern 2: Concurrent context creation
     println!("2️⃣ Concurrent context creation...");
-    let _context_configs = vec![
+    let _context_configs = [
         ContextParams {
             n_ctx: 1024,
             n_batch: 256,
@@ -173,7 +173,7 @@ async fn demonstrate_async_patterns() -> Result<(), MullamaError> {
 
     // Pattern 4: Batch processing with async
     println!("4️⃣ Batch processing...");
-    let batch_prompts = vec!["Prompt 1", "Prompt 2", "Prompt 3", "Prompt 4", "Prompt 5"];
+    let batch_prompts = ["Prompt 1", "Prompt 2", "Prompt 3", "Prompt 4", "Prompt 5"];
 
     // Process in batches of 2
     for chunk in batch_prompts.chunks(2) {

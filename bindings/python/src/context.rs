@@ -127,7 +127,7 @@ impl PyContext {
 
     fn get_embeddings<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyArray1<f32>>>> {
         match self.inner.get_embeddings() {
-            Some(embeddings) => Ok(Some(PyArray1::from_slice_bound(py, embeddings))),
+            Some(embeddings) => Ok(Some(PyArray1::from_slice(py, embeddings))),
             None => Ok(None),
         }
     }

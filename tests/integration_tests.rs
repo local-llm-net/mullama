@@ -12,7 +12,7 @@ mod model_integration_tests {
     #[test]
     fn test_model_loading_parameters() {
         // Test different model parameter configurations
-        let configs = vec![
+        let configs = [
             ModelParams {
                 n_gpu_layers: 0,
                 use_mmap: true,
@@ -48,25 +48,27 @@ mod model_integration_tests {
 
     #[test]
     fn test_model_with_kv_overrides() {
-        let mut params = ModelParams::default();
-        params.kv_overrides = vec![
-            ModelKvOverride {
-                key: "general.name".to_string(),
-                value: ModelKvOverrideValue::Str("test_model".to_string()),
-            },
-            ModelKvOverride {
-                key: "general.version".to_string(),
-                value: ModelKvOverrideValue::Int(1),
-            },
-            ModelKvOverride {
-                key: "attention.use_scaled".to_string(),
-                value: ModelKvOverrideValue::Bool(true),
-            },
-            ModelKvOverride {
-                key: "attention.scale".to_string(),
-                value: ModelKvOverrideValue::Float(1.5),
-            },
-        ];
+        let params = ModelParams {
+            kv_overrides: vec![
+                ModelKvOverride {
+                    key: "general.name".to_string(),
+                    value: ModelKvOverrideValue::Str("test_model".to_string()),
+                },
+                ModelKvOverride {
+                    key: "general.version".to_string(),
+                    value: ModelKvOverrideValue::Int(1),
+                },
+                ModelKvOverride {
+                    key: "attention.use_scaled".to_string(),
+                    value: ModelKvOverrideValue::Bool(true),
+                },
+                ModelKvOverride {
+                    key: "attention.scale".to_string(),
+                    value: ModelKvOverrideValue::Float(1.5),
+                },
+            ],
+            ..Default::default()
+        };
 
         let result = Model::load_with_params("test_model.gguf", params);
 
@@ -77,7 +79,7 @@ mod model_integration_tests {
     #[test]
     fn test_model_parameter_edge_cases() {
         // Test edge case parameters
-        let edge_cases = vec![
+        let edge_cases = [
             ModelParams {
                 n_gpu_layers: -1, // Should be handled gracefully
                 ..Default::default()
@@ -148,7 +150,7 @@ mod context_integration_tests {
 
     #[test]
     fn test_context_parameter_configurations() {
-        let configs = vec![
+        let configs = [
             // Minimal configuration
             ContextParams {
                 n_ctx: 512,
@@ -290,7 +292,7 @@ mod sampling_integration_tests {
 
     #[test]
     fn test_sampler_parameter_combinations() {
-        let combinations = vec![
+        let combinations = [
             // Conservative sampling
             SamplerParams {
                 temperature: 0.1,
@@ -383,7 +385,7 @@ mod sampling_integration_tests {
 
     #[test]
     fn test_logit_bias_configurations() {
-        let bias_configs = vec![
+        let bias_configs = [
             // Empty bias
             vec![],
             // Single bias
@@ -437,7 +439,7 @@ mod sampling_integration_tests {
 
     #[test]
     fn test_token_data_array_operations() {
-        let test_cases = vec![
+        let test_cases = [
             // Empty array
             vec![],
             // Single token
@@ -536,7 +538,7 @@ mod batch_integration_tests {
 
     #[test]
     fn test_batch_creation_patterns() {
-        let test_patterns = vec![
+        let test_patterns = [
             // Empty batch
             vec![],
             // Single token
@@ -597,7 +599,7 @@ mod batch_integration_tests {
     #[test]
     fn test_batch_with_special_tokens() {
         // Test batches with special token values
-        let special_tokens = vec![
+        let special_tokens = [
             vec![LLAMA_TOKEN_NULL],          // Null token
             vec![0, 1, LLAMA_TOKEN_NULL, 2], // Mixed with null
             vec![-1, -2, -100],              // Negative tokens
@@ -654,8 +656,10 @@ mod error_handling_integration_tests {
             value: ModelKvOverrideValue::Str("value".to_string()),
         };
 
-        let mut params = ModelParams::default();
-        params.kv_overrides = vec![invalid_override];
+        let params = ModelParams {
+            kv_overrides: vec![invalid_override],
+            ..Default::default()
+        };
 
         let result = Model::load_with_params("test.gguf", params);
 
@@ -669,8 +673,10 @@ mod error_handling_integration_tests {
             value: ModelKvOverrideValue::Str(long_value),
         };
 
-        let mut params = ModelParams::default();
-        params.kv_overrides = vec![invalid_override];
+        let params = ModelParams {
+            kv_overrides: vec![invalid_override],
+            ..Default::default()
+        };
 
         let result = Model::load_with_params("test.gguf", params);
         assert!(result.is_err(), "Long value should cause error");
@@ -679,7 +685,7 @@ mod error_handling_integration_tests {
     #[test]
     fn test_context_parameter_validation() {
         // Test various invalid parameter combinations
-        let invalid_configs = vec![
+        let invalid_configs = [
             // n_ubatch > n_batch
             ContextParams {
                 n_batch: 100,

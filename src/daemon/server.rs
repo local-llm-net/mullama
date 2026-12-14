@@ -20,15 +20,17 @@ mod prefetch;
 mod prompt;
 mod session;
 
-pub(crate) use batcher::{spawn as spawn_batcher, BatchRestore, BatchTask, BatcherHandle, ReplyMode};
+pub(crate) use batcher::{
+    spawn as spawn_batcher, BatchRestore, BatchTask, BatcherHandle, ReplyMode,
+};
 pub use builder::DaemonBuilder;
-pub(crate) use kvstore::KvStore;
-pub(crate) use prefetch::PrefetchObserver;
-pub(crate) use session::SessionStore;
 pub use config::{
     DaemonConfig, EvictionPolicy, HttpConfig, HydrationMode, ModelDefaultsConfig, ResourceConfig,
 };
+pub(crate) use kvstore::KvStore;
+pub(crate) use prefetch::PrefetchObserver;
 pub(crate) use prompt::resolve_chat_stop_sequences;
+pub(crate) use session::SessionStore;
 
 use super::models::ModelManager;
 use super::protocol::*;

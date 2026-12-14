@@ -32,6 +32,7 @@ pub(super) struct GenerationResult {
 }
 
 /// Core token generation loop shared by all generation paths.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn generate_tokens(
     context: &mut Context,
     model: &Model,

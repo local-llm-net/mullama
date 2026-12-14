@@ -17,7 +17,7 @@ Thank you for your interest in contributing to Mullama! We welcome contributions
 
 ### Prerequisites
 
-Rust (stable, 1.75+), CMake, a C++17 compiler, libclang and Git with submodules.
+Rust (stable, 1.89+), CMake, a C++17 compiler, libclang and Git with submodules.
 **[BUILDING.md](BUILDING.md)** has the exact requirements and versions for Linux, macOS and Windows,
 setup scripts (`scripts/setup-dev-macos.sh`, `scripts/setup-dev-windows.ps1`), the build
 environment variables and troubleshooting.
@@ -366,6 +366,10 @@ src/
 - Handle resource cleanup on errors
 - Document lifetime requirements
 
+## Security
+
+Please don't report security vulnerabilities in a public issue. Use this repository's **Security** tab and choose **Report a vulnerability**, so the report stays private until a fix is ready. [SECURITY.md](./SECURITY.md) covers scope and response times.
+
 ## 🐛 Bug Reports
 
 When reporting bugs, please include:
@@ -424,7 +428,7 @@ For new features, please:
 - **💬 Discussions**: [GitHub Discussions](https://github.com/local-llm-net/mullama/discussions)
 - **🐛 Issues**: [GitHub Issues](https://github.com/local-llm-net/mullama/issues)
 - **📚 Documentation**: [docs.local-llm.net/mullama](https://docs.local-llm.net/mullama)
-- **📧 Email**: support@www.local-llm.net
+- **📧 Email**: contact@local-llm.net
 
 ## 🎉 Recognition
 

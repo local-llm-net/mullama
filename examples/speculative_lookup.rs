@@ -14,9 +14,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use mullama::prompt_lookup::{
-    generate_greedy, generate_greedy_baseline, PromptLookupConfig,
-};
+use mullama::prompt_lookup::{generate_greedy, generate_greedy_baseline, PromptLookupConfig};
 use mullama::{Context, ContextParams, Model};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -60,7 +58,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let base_ms = t0.elapsed().as_secs_f64() * 1e3;
 
     // --- Speculative: prompt-lookup n-gram drafting + batched verification ---
-    let cfg = PromptLookupConfig { ngram: 2, max_draft: 10 };
+    let cfg = PromptLookupConfig {
+        ngram: 2,
+        max_draft: 10,
+    };
     let mut ctx_spec = Context::new(model.clone(), ctx_params)?;
     ctx_spec.kv_cache_clear();
     ctx_spec.decode(&prompt_tokens)?;
@@ -79,7 +80,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let n = baseline.len().min(spec.len());
         for i in 0..n {
             if baseline[i] != spec[i] {
-                println!("  first divergence at {}: base={} spec={}", i, baseline[i], spec[i]);
+                println!(
+                    "  first divergence at {}: base={} spec={}",
+                    i, baseline[i], spec[i]
+                );
                 break;
             }
         }
@@ -90,10 +94,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("drafted tokens:         {}", stats.drafted);
     println!("accepted drafts:        {}", stats.accepted);
     println!("draft misses:           {}", stats.draft_misses);
-    println!("acceptance rate:        {:.1}%", stats.acceptance_rate() * 100.0);
+    println!(
+        "acceptance rate:        {:.1}%",
+        stats.acceptance_rate() * 100.0
+    );
     println!("tokens/forward-pass:    {:.2}", stats.tokens_per_pass());
-    println!("baseline:  {:.1} ms ({:.1} tok/s)", base_ms, baseline.len() as f64 / (base_ms / 1e3));
-    println!("spec:      {:.1} ms ({:.1} tok/s)", spec_ms, spec.len() as f64 / (spec_ms / 1e3));
+    println!(
+        "baseline:  {:.1} ms ({:.1} tok/s)",
+        base_ms,
+        baseline.len() as f64 / (base_ms / 1e3)
+    );
+    println!(
+        "spec:      {:.1} ms ({:.1} tok/s)",
+        spec_ms,
+        spec.len() as f64 / (spec_ms / 1e3)
+    );
     println!("wall-clock speedup:     {:.2}x", base_ms / spec_ms);
 
     let text = model

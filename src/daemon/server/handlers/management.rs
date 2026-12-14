@@ -40,11 +40,10 @@ impl Daemon {
                     0.0
                 };
                 let last_used_secs_ago = now_secs.saturating_sub(ps.last_used);
-                let avg_load_time_ms = if ps.load_count > 0 {
-                    ps.total_load_time_ms / ps.load_count
-                } else {
-                    0
-                };
+                let avg_load_time_ms = ps
+                    .total_load_time_ms
+                    .checked_div(ps.load_count)
+                    .unwrap_or(0);
                 ModelDetailedStats {
                     alias,
                     requests_total: ps.requests_total,
@@ -128,10 +127,10 @@ impl Daemon {
         if params.flash_attn || md.flash_attn {
             config = config.flash_attn(true);
         }
-        if let Some(ref k) = params.cache_type_k.as_ref().or(md.cache_type_k.as_ref()) {
+        if let Some(k) = params.cache_type_k.as_ref().or(md.cache_type_k.as_ref()) {
             config = config.cache_type_k(k.as_str());
         }
-        if let Some(ref v) = params.cache_type_v.as_ref().or(md.cache_type_v.as_ref()) {
+        if let Some(v) = params.cache_type_v.as_ref().or(md.cache_type_v.as_ref()) {
             config = config.cache_type_v(v.as_str());
         }
         if let Some(base) = params.rope_freq_base.or(md.rope_freq_base) {
@@ -146,7 +145,7 @@ impl Daemon {
         if let Some(thold) = params.defrag_thold.or(md.defrag_thold) {
             config = config.defrag_thold(thold);
         }
-        if let Some(ref mode) = params.split_mode.as_ref().or(md.split_mode.as_ref()) {
+        if let Some(mode) = params.split_mode.as_ref().or(md.split_mode.as_ref()) {
             config = config.split_mode(mode.as_str());
         }
 

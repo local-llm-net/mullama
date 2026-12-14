@@ -23,28 +23,13 @@ pub struct HttpRateLimitState {
     pub count: Arc<AtomicU64>,
 }
 
-fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() {
-        let mut diff = 0u8;
-        diff |= a.len().wrapping_sub(b.len()) as u8;
-        // still walk the shorter to avoid length-based timing
-        for i in 0..a.len().min(b.len()) {
-            diff |= a[i] ^ b[i];
-        }
-        diff == 0
-    } else {
-        let mut diff = 0u8;
-        for i in 0..a.len() {
-            diff |= a[i] ^ b[i];
-        }
-        diff == 0
-    }
-}
-
 fn header_api_key(headers: &HeaderMap) -> Option<&str> {
     if let Some(value) = headers.get(AUTHORIZATION).and_then(|v| v.to_str().ok()) {
-        if let Some(token) = value.strip_prefix("Bearer ") {
-            return Some(token.trim());
+        // The auth scheme is case-insensitive (RFC 9110 section 11.1).
+        if let Some((scheme, token)) = value.split_once(' ') {
+            if scheme.eq_ignore_ascii_case("bearer") {
+                return Some(token.trim());
+            }
         }
     }
 
@@ -58,7 +43,12 @@ pub async fn require_api_key(
     next: Next,
 ) -> Response {
     if let Some(key) = header_api_key(&headers) {
-        if constant_time_eq(key.as_bytes(), auth.api_key.as_bytes()) {
+        if !key.is_empty()
+            && crate::daemon::remote::token::constant_time_eq(
+                key.as_bytes(),
+                auth.api_key.as_bytes(),
+            )
+        {
             return next.run(request).await;
         }
     }
@@ -111,4 +101,82 @@ pub async fn enforce_rate_limit(
     }
 
     next.run(request).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{body::Body, middleware::from_fn_with_state, routing::get, Router};
+    use tower::Service;
+
+    const KEY: &str = "Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2FycGx5";
+
+    fn app(key: &str) -> Router {
+        Router::new()
+            .route("/v1/models", get(|| async { "models" }))
+            .layer(from_fn_with_state(
+                HttpAuthState {
+                    api_key: Arc::from(key),
+                },
+                require_api_key,
+            ))
+    }
+
+    async fn call(app: Router, header: Option<(&str, String)>) -> (StatusCode, String) {
+        let mut req = Request::builder().uri("/v1/models");
+        if let Some((name, value)) = header {
+            req = req.header(name, value);
+        }
+        let mut app = app;
+        std::future::poll_fn(|cx| Service::<Request<Body>>::poll_ready(&mut app, cx))
+            .await
+            .unwrap();
+        let resp = app.call(req.body(Body::empty()).unwrap()).await.unwrap();
+        let status = resp.status();
+        let body = axum::body::to_bytes(resp.into_body(), 1 << 16)
+            .await
+            .unwrap();
+        (status, String::from_utf8_lossy(&body).into_owned())
+    }
+
+    #[tokio::test]
+    async fn missing_or_wrong_token_is_401_json() {
+        for header in [
+            None,
+            Some(("authorization", "Bearer nope".to_string())),
+            Some(("authorization", format!("Basic {KEY}"))),
+            Some(("authorization", "Bearer ".to_string())),
+            Some(("authorization", format!("Bearer {KEY}x"))),
+            // Correct prefix plus 256 extra bytes: must not wrap to equal.
+            Some(("authorization", format!("Bearer {KEY}{}", "a".repeat(256)))),
+            Some(("x-api-key", "nope".to_string())),
+        ] {
+            let (status, body) = call(app(KEY), header.clone()).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{header:?}");
+            let json: serde_json::Value = serde_json::from_str(&body).unwrap();
+            assert_eq!(json["error"]["type"], "authentication_error");
+            assert_eq!(json["error"]["code"], "invalid_api_key");
+        }
+    }
+
+    #[tokio::test]
+    async fn correct_token_is_200() {
+        for header in [
+            ("authorization", format!("Bearer {KEY}")),
+            ("authorization", format!("bearer {KEY}")),
+            ("x-api-key", KEY.to_string()),
+        ] {
+            let (status, body) = call(app(KEY), Some(header.clone())).await;
+            assert_eq!(status, StatusCode::OK, "{header:?}");
+            assert_eq!(body, "models");
+        }
+    }
+
+    #[tokio::test]
+    async fn empty_configured_key_never_matches() {
+        let (status, _) = call(app(""), Some(("authorization", "Bearer ".to_string()))).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        let (status, _) = call(app(""), Some(("x-api-key", String::new()))).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
 }

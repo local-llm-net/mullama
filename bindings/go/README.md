@@ -2,7 +2,7 @@
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/local-llm-net/mullama.svg)](https://pkg.go.dev/github.com/local-llm-net/mullama)
 [![Go Report Card](https://goreportcard.com/badge/github.com/local-llm-net/mullama)](https://goreportcard.com/report/github.com/local-llm-net/mullama)
-[![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue.svg)](https://github.com/local-llm-net/mullama/blob/main/LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/local-llm-net/mullama/blob/main/LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/local-llm-net/mullama/ci.yml?branch=main&label=CI)](https://github.com/local-llm-net/mullama/actions)
 
 ## What is Mullama for Go?
@@ -26,7 +26,11 @@ Use it as the Go-native alternative to shelling out to `ollama` from your servic
 ## Install
 
 ```bash
-go get github.com/local-llm-net/mullama
+# `go get` does not work yet (see #20): the module lives in bindings/go but declares the
+# repository root as its path. Clone the repository and point your go.mod at the local copy:
+git clone --recursive https://github.com/local-llm-net/mullama
+go mod edit -require=github.com/local-llm-net/mullama@v0.0.0 \
+  -replace=github.com/local-llm-net/mullama=/path/to/mullama/bindings/go
 ```
 
 The Go package uses CGO to load `libmullama_ffi.so` / `.dylib` / `.dll`. Pre-built libraries are attached to every GitHub release as `mullama-ffi-<version>-<target-triple>.tar.gz` — download the one for your platform and either install it at a standard location or point `CGO_LDFLAGS` at it. The release `tar.gz` also contains the C header (`mullama.h`) the cgo bindings expect.
@@ -313,4 +317,4 @@ MIT
 | [cllm](https://github.com/local-llm-net/cllm) | C | Bare-metal unikernel — boots straight into inference |
 | [zigllm](https://github.com/local-llm-net/zigllm) | Zig | Learn LLMs by building one, from tensors to text |
 
-🌐 [www.local-llm.net](https://www.local-llm.net) · 📚 [docs.local-llm.net](https://docs.local-llm.net) · 🐙 [github.com/local-llm.net](https://github.com/local-llm.net)
+🌐 [www.local-llm.net](https://www.local-llm.net) · 📚 [docs.local-llm.net](https://docs.local-llm.net) · 🐙 [github.com/local-llm-net](https://github.com/local-llm-net)

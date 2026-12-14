@@ -46,7 +46,7 @@ impl Daemon {
             let mut sampler = sampler_params.build_chain(model.clone())?;
 
             let result = generate_tokens(
-                &mut *ctx_guard,
+                &mut ctx_guard,
                 &model,
                 &mut sampler,
                 max_tokens,
@@ -104,7 +104,7 @@ impl Daemon {
                 let mut sampler = sampler_params.build_chain(model.clone())?;
 
                 generate_tokens(
-                    &mut *context,
+                    &mut context,
                     &model,
                     &mut sampler,
                     max_tokens,

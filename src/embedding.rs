@@ -34,11 +34,7 @@ impl Embeddings {
 
     /// Get the number of embeddings
     pub fn len(&self) -> usize {
-        if self.dimension == 0 {
-            0
-        } else {
-            self.data.len() / self.dimension
-        }
+        self.data.len().checked_div(self.dimension).unwrap_or(0)
     }
 
     /// Check if there are no embeddings

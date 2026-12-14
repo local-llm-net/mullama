@@ -268,8 +268,7 @@ impl SessionStore {
             if self.by_id.contains_key(id) {
                 return None;
             }
-            let slot = (0..pool_size.max(1))
-                .find(|&s| !self.slot_owner.contains_key(&s))?;
+            let slot = (0..pool_size.max(1)).find(|&s| !self.slot_owner.contains_key(&s))?;
             // Tentatively reserve so a concurrent get won't take this slot.
             self.slot_owner.insert(slot, id.to_string());
             slot
@@ -300,12 +299,22 @@ impl SessionStore {
         let _g = self.alloc_lock.lock();
         if self.by_id.contains_key(id) {
             // A request beat us to it; release our reservation if we still hold it.
-            if self.slot_owner.get(&slot).map(|v| v.value() == id).unwrap_or(false) {
+            if self
+                .slot_owner
+                .get(&slot)
+                .map(|v| v.value() == id)
+                .unwrap_or(false)
+            {
                 self.slot_owner.remove(&slot);
             }
             return false;
         }
-        if self.slot_owner.get(&slot).map(|v| v.value() == id).unwrap_or(false) {
+        if self
+            .slot_owner
+            .get(&slot)
+            .map(|v| v.value() == id)
+            .unwrap_or(false)
+        {
             self.by_id.insert(
                 id.to_string(),
                 SessionState {
@@ -327,7 +336,12 @@ impl SessionStore {
     /// `id`.
     pub(crate) fn abort_hydrate(&self, slot: usize, id: &str) {
         let _g = self.alloc_lock.lock();
-        if self.slot_owner.get(&slot).map(|v| v.value() == id).unwrap_or(false) {
+        if self
+            .slot_owner
+            .get(&slot)
+            .map(|v| v.value() == id)
+            .unwrap_or(false)
+        {
             self.slot_owner.remove(&slot);
         }
     }
@@ -383,7 +397,11 @@ mod tests {
         let c = s.get("C", "m", 4, "d");
         let mut slots = [a.slot, b.slot, c.slot];
         slots.sort();
-        assert_eq!(slots, [0, 1, 2], "three sessions occupy three distinct slots");
+        assert_eq!(
+            slots,
+            [0, 1, 2],
+            "three sessions occupy three distinct slots"
+        );
 
         // Turn 2 for A reuses the same slot (affinity), restore=None.
         let a2 = s.get("A", "m", 4, "d");

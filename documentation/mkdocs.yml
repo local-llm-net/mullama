@@ -123,6 +123,7 @@ nav:
     - OpenAI Compatibility: daemon/openai-api.md
     - Anthropic Compatibility: daemon/anthropic-api.md
     - Web UI: daemon/web-ui.md
+    - Remote Access (beta): daemon/remote-access.md
     - TUI Chat: daemon/tui.md
     - Configuration: daemon/configuration.md
     - Deployment: daemon/deployment.md

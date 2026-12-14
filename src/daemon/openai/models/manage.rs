@@ -25,7 +25,7 @@ fn validate_local_path(path: &std::path::Path) -> Result<std::path::PathBuf, (St
 
     let allowed = allowed_dirs.iter().any(|d| canonical.starts_with(d));
 
-    if !allowed && !canonical.extension().map_or(false, |ext| ext == "gguf") {
+    if !allowed && !canonical.extension().is_some_and(|ext| ext == "gguf") {
         return Err((
             StatusCode::FORBIDDEN,
             format!(
@@ -98,11 +98,14 @@ pub(in crate::daemon::openai) async fn api_load_model(
         }
         ResolvedModel::LocalPath(path) => {
             let validated = validate_local_path(&path).map_err(|(status, msg)| {
-                (status, Json(ModelOperationResponse {
-                    success: false,
-                    message: msg,
-                    model: None,
-                }))
+                (
+                    status,
+                    Json(ModelOperationResponse {
+                        success: false,
+                        message: msg,
+                        model: None,
+                    }),
+                )
             })?;
             (validated.display().to_string(), request.name.clone(), None)
         }
@@ -187,11 +190,14 @@ pub(in crate::daemon::openai) async fn api_load_model(
                 let local_path = std::path::Path::new(&name);
                 if local_path.exists() {
                     let validated = validate_local_path(local_path).map_err(|(status, msg)| {
-                        (status, Json(ModelOperationResponse {
-                            success: false,
-                            message: msg,
-                            model: None,
-                        }))
+                        (
+                            status,
+                            Json(ModelOperationResponse {
+                                success: false,
+                                message: msg,
+                                model: None,
+                            }),
+                        )
                     })?;
                     (validated.display().to_string(), name, None)
                 } else {

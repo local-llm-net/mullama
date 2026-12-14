@@ -43,7 +43,7 @@ The setup scripts install what is missing, are safe to run again, and end by run
 
 | | Linux | macOS | Windows |
 |---|---|---|---|
-| Rust | stable via [rustup](https://rustup.rs) (the crate's minimum is 1.75) | same | same, MSVC toolchain (`x86_64-pc-windows-msvc` / `aarch64-pc-windows-msvc`) |
+| Rust | stable via [rustup](https://rustup.rs) (the crate's minimum is 1.89) | same | same, MSVC toolchain (`x86_64-pc-windows-msvc` / `aarch64-pc-windows-msvc`) |
 | C/C++ compiler | GCC 9+ or Clang 10+ (C++17) | Xcode Command Line Tools | Visual Studio 2022 Build Tools, "Desktop development with C++" workload (+ ClangCL on Arm64) |
 | CMake | 3.14+ | 3.14+ (`brew install cmake`) | 3.29+; 4.2+ if Visual Studio 2026 is installed |
 | libclang (bindgen) | `libclang-dev` / `clang-devel` | included in the Command Line Tools | LLVM (`winget install LLVM.LLVM`) or the VS "C++ Clang Compiler for Windows" component |
@@ -172,7 +172,7 @@ directory without `cargo clean`.
 | `cuda` | NVIDIA CUDA backend | same as `LLAMA_CUDA=1`; needs the CUDA toolkit (`nvcc`) |
 | `rocm`, `sycl`, `rpc` | ROCm / SYCL / RPC backends | same as `LLAMA_HIPBLAS` / `LLAMA_SYCL` / `LLAMA_RPC` |
 | `async`, `streaming`, `web`, `websockets`, `parallel` | library integrations | pure Rust |
-| `multimodal`, `streaming-audio`, `format-conversion` | image/audio pipeline | Linux needs the audio/FFmpeg packages above; `format-conversion` needs FFmpeg dev libraries on every OS |
+| `multimodal`, `streaming-audio`, `format-conversion` | image/audio pipeline | Linux needs the audio/FFmpeg packages above; `format-conversion` needs FFmpeg **6.x or older** dev libraries on every OS (FFmpeg 7/8, e.g. Ubuntu 26.04 or current Homebrew, isn't supported yet; use Ubuntu 24.04 or `brew install ffmpeg@6`) |
 | `full` | everything above except the GPU backends | used by Linux CI |
 
 There is no `metal` feature: Metal is chosen automatically on Apple Silicon or with `LLAMA_METAL=1`.

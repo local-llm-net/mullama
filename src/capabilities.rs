@@ -219,7 +219,7 @@ impl CapabilityRegistry {
 
         // Sort families by priority (descending)
         self.families
-            .sort_by(|a, b| b.family.priority.cmp(&a.family.priority));
+            .sort_by_key(|f| std::cmp::Reverse(f.family.priority));
 
         for (idx, family) in self.families.iter().enumerate() {
             for pattern in &family.family.patterns {

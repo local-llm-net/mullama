@@ -31,7 +31,7 @@ impl Daemon {
     /// (prompt prefix + this turn's generated tokens) the caller writes back to
     /// the session store. When `kv_reuse` is `None`, the stock stateless path
     /// runs (clear + full decode) and `None` is returned.
-    #[allow(private_interfaces)]
+    #[allow(private_interfaces, clippy::too_many_arguments)]
     pub async fn generate_text(
         &self,
         loaded: &LoadedModel,
@@ -42,7 +42,17 @@ impl Daemon {
         grammar_gbnf: Option<String>,
         render_special: bool,
         kv_reuse: Option<KvReuse>,
-    ) -> Result<(String, u32, u32, Timings, Option<Vec<TokenId>>, Option<Vec<u8>>), MullamaError> {
+    ) -> Result<
+        (
+            String,
+            u32,
+            u32,
+            Timings,
+            Option<Vec<TokenId>>,
+            Option<Vec<u8>>,
+        ),
+        MullamaError,
+    > {
         let add_bos = loaded.model.add_bos_token();
         let stop_sequences: Vec<String> = stop_sequences
             .iter()
@@ -165,7 +175,7 @@ impl Daemon {
             }
 
             let gen_result = generate_tokens(
-                &mut *context,
+                &mut context,
                 &model,
                 &mut sampler,
                 max_tokens,
@@ -219,6 +229,7 @@ impl Daemon {
     /// - no session-pinned KV reuse (each request gets a fresh seq slot)
     /// - no grammar — `grammar_gbnf` is passed through, but the scheduler
     ///   currently builds a chain with grammar inserted at the head
+    #[allow(private_interfaces, clippy::too_many_arguments)]
     pub async fn generate_text_batched(
         &self,
         loaded: &LoadedModel,
@@ -268,7 +279,11 @@ impl Daemon {
         // are what the blob's KV corresponds to.
         let restore = kv_reuse
             .as_ref()
-            .and_then(|r| r.restore.as_ref().map(|blob| (blob.clone(), &r.cached_tokens)))
+            .and_then(|r| {
+                r.restore
+                    .as_ref()
+                    .map(|blob| (blob.clone(), &r.cached_tokens))
+            })
             .map(|(blob, cached)| crate::daemon::server::BatchRestore {
                 blob,
                 tokens: cached.clone(),
@@ -305,6 +320,7 @@ impl Daemon {
     /// the scheduler yet; the receiver dropping is the de-facto cancel
     /// signal because the scheduler stops emitting when its sender's
     /// receiver is gone.
+    #[allow(private_interfaces, clippy::too_many_arguments)]
     pub async fn generate_text_streaming_batched(
         &self,
         loaded: Arc<LoadedModel>,
@@ -319,9 +335,9 @@ impl Daemon {
     ) -> Result<(mpsc::Receiver<StreamChunk>, u32, String), MullamaError> {
         let handle = {
             let guard = loaded.batcher.read().await;
-            guard.clone().ok_or_else(|| {
-                MullamaError::OperationFailed("batcher not available".into())
-            })?
+            guard
+                .clone()
+                .ok_or_else(|| MullamaError::OperationFailed("batcher not available".into()))?
         };
         let add_bos = loaded.model.add_bos_token();
         let model_for_tokenize = handle.model.clone();
@@ -341,7 +357,11 @@ impl Daemon {
         // Convert durable restore (if present).
         let restore = kv_reuse
             .as_ref()
-            .and_then(|r| r.restore.as_ref().map(|blob| (blob.clone(), &r.cached_tokens)))
+            .and_then(|r| {
+                r.restore
+                    .as_ref()
+                    .map(|blob| (blob.clone(), &r.cached_tokens))
+            })
             .map(|(blob, cached)| crate::daemon::server::BatchRestore {
                 blob,
                 tokens: cached.clone(),
@@ -356,16 +376,12 @@ impl Daemon {
             stop_sequences: stop_owned,
             grammar_gbnf,
             render_special,
-            reply: crate::daemon::server::ReplyMode::Buffered {
-                tx: placeholder_tx,
-            },
+            reply: crate::daemon::server::ReplyMode::Buffered { tx: placeholder_tx },
             session_id,
             restore,
             cancel: Some(cancel_flag),
         };
-        let rx = handle
-            .submit_streaming(task, request_id_arc, 0)
-            .await?;
+        let rx = handle.submit_streaming(task, request_id_arc, 0).await?;
         Ok((rx, prompt_tokens, request_id))
     }
 
@@ -375,6 +391,7 @@ impl Daemon {
     /// same structured-output / tool-call constraint the non-streaming
     /// [`Self::generate_text`] applies, so streamed and buffered responses are
     /// constrained identically.
+    #[allow(clippy::too_many_arguments)]
     pub async fn generate_text_streaming(
         &self,
         loaded: Arc<LoadedModel>,
@@ -417,7 +434,7 @@ impl Daemon {
                 context.decode(&tokens)?;
 
                 generate_tokens(
-                    &mut *context,
+                    &mut context,
                     &model,
                     &mut sampler,
                     max_tokens,

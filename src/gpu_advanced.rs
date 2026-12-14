@@ -891,7 +891,7 @@ impl GpuManager {
 
         for layer_idx in 0..num_layers {
             let mut assigned = false;
-            device_remaining.sort_by(|a, b| b.1.cmp(&a.1));
+            device_remaining.sort_by_key(|d| std::cmp::Reverse(d.1));
 
             for (device_id, remaining) in &mut device_remaining {
                 if *remaining >= per_layer_size {

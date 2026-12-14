@@ -49,7 +49,7 @@ git checkout -b feature/my-improvement
     sudo apt install -y libpng-dev libjpeg-dev libtiff-dev libwebp-dev
 
     # Video/FFmpeg libraries
-    sudo apt install -y ffmpeg libavcodec-dev libavformat-dev libavutil-dev
+    sudo apt install -y ffmpeg libavcodec-dev libavformat-dev libavutil-dev libswscale-dev
 
     # Build tools
     sudo apt install -y build-essential cmake pkg-config

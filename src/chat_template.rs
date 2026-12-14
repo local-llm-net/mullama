@@ -20,7 +20,9 @@ fn take_error(err: *mut c_char, fallback: &str) -> MullamaError {
     if err.is_null() {
         return MullamaError::OperationFailed(fallback.to_string());
     }
-    let msg = unsafe { CStr::from_ptr(err) }.to_string_lossy().into_owned();
+    let msg = unsafe { CStr::from_ptr(err) }
+        .to_string_lossy()
+        .into_owned();
     unsafe { sys::mullama_chat_string_free(err) };
     MullamaError::OperationFailed(format!("{}: {}", fallback, msg))
 }
@@ -150,11 +152,14 @@ impl ChatRender {
         let text = CString::new(text.replace('\0', ""))
             .map_err(|_| MullamaError::InvalidInput("output contains a NUL byte".into()))?;
         let mut err: *mut c_char = ptr::null_mut();
-        let out = unsafe { sys::mullama_chat_session_finish(self.session, text.as_ptr(), &mut err) };
+        let out =
+            unsafe { sys::mullama_chat_session_finish(self.session, text.as_ptr(), &mut err) };
         if out.is_null() {
             return Err(take_error(err, "failed to parse the model output"));
         }
-        let s = unsafe { CStr::from_ptr(out) }.to_string_lossy().into_owned();
+        let s = unsafe { CStr::from_ptr(out) }
+            .to_string_lossy()
+            .into_owned();
         unsafe { sys::mullama_chat_string_free(out) };
         serde_json::from_str(&s)
             .map_err(|e| MullamaError::OperationFailed(format!("bad parser output: {}", e)))
