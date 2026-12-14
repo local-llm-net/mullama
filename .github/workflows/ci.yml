@@ -18,9 +18,9 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # Linux jobs are pinned to ubuntu-24.04 (FFmpeg 6.1): the vendored
-  # ffmpeg-sys-next 6.1 behind the `format-conversion` feature doesn't support
-  # FFmpeg 7/8, which ubuntu-latest (26.04, FFmpeg 8) ships.
+  # Linux jobs run on ubuntu-24.04 (FFmpeg 6.1), the oldest FFmpeg the
+  # `format-conversion` feature supports; the `ffmpeg-latest` job covers
+  # newer FFmpeg (ubuntu-latest / 26.04: 8.0, Homebrew: 9.x).
   fmt:
     name: Format
     runs-on: ubuntu-24.04
@@ -89,6 +89,63 @@ jobs:
 
       - name: cargo test (full features)
         run: cargo test --features full
+
+  # `format-conversion` against current FFmpeg: ubuntu-latest (26.04) ships
+  # FFmpeg 8, Homebrew FFmpeg 9. ffmpeg-sys-next detects the installed
+  # version and build.rs maps it to the `mullama_ffmpeg_*` cfgs.
+  ffmpeg-latest:
+    name: Format conversion (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: FFmpeg 8, ubuntu-latest
+            os: ubuntu-latest
+            features: full
+            clippy: true
+          # Build and test only: the Linux leg lints the same code.
+          - name: Homebrew FFmpeg, macOS arm64
+            os: macos-15
+            features: format-conversion
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install system dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libasound2-dev libpulse-dev libflac-dev libvorbis-dev libopus-dev \
+            libpng-dev libjpeg-dev libtiff-dev libwebp-dev \
+            ffmpeg libavcodec-dev libavformat-dev libavutil-dev libswscale-dev \
+            libclang-dev
+
+      - name: Install FFmpeg (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg pkgconf
+
+      - name: FFmpeg version
+        run: pkg-config --modversion libavcodec libavformat libavutil libswscale
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.os }}
+
+      - name: cargo clippy
+        if: matrix.clippy
+        run: cargo clippy --features ${{ matrix.features }} -- -D warnings
+
+      # The FFmpeg-backed tests (MP4/WebM decoding) create their inputs with
+      # the ffmpeg CLI.
+      - name: cargo test --lib
+        run: cargo test --lib --features ${{ matrix.features }}
 
   # The developer build on macOS and Windows (BUILDING.md), with the same
   # toolchain settings as the release CLI legs in release.yml. Windows arm64
