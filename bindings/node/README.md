@@ -2,7 +2,7 @@
 
 [![npm](https://img.shields.io/npm/v/mullama)](https://www.npmjs.com/package/mullama)
 [![npm downloads](https://img.shields.io/npm/dm/mullama)](https://www.npmjs.com/package/mullama)
-[![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue.svg)](https://github.com/local-llm-net/mullama/blob/main/LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/local-llm-net/mullama/blob/main/LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/local-llm-net/mullama/ci.yml?branch=main&label=CI)](https://github.com/local-llm-net/mullama/actions)
 
 ## What is Mullama for Node.js?
@@ -29,16 +29,15 @@ If you want to embed a local LLM in a Node backend, an Electron desktop app, a C
 ## Install
 
 ```bash
-npm install mullama
-# or
-pnpm add mullama
-# or
-yarn add mullama
-# or
-bun add mullama
+# Not on npm yet (see #20). Build the module from a clone of this repository:
+git clone --recursive https://github.com/local-llm-net/mullama
+cd mullama/bindings/node
+npm ci && npm run build
+# then, in your project:
+npm install /path/to/mullama/bindings/node
 ```
 
-Pre-built native modules ship for Node 18+ on linux-x64-gnu, linux-arm64-gnu, darwin-x64, darwin-arm64 (Metal), and win32-x64-msvc.
+Pre-built native modules are not published yet; they are planned for Node 18+ on linux-x64-gnu, linux-arm64-gnu, darwin-x64, darwin-arm64 (Metal), and win32-x64-msvc.
 
 ## Quick start
 
