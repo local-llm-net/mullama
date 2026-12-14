@@ -65,7 +65,7 @@ macos-optimization = ["core-foundation", "coreaudio-rs"]
 full = ["async", "streaming", "web", "websockets", "multimodal", "parallel", "late-interaction", "tokio-runtime", "format-conversion", "streaming-audio", "daemon", "use-mimalloc"]
 
 [dependencies]
-thiserror = "1.0"
+thiserror = "2.0"
 libloading = "0.8"
 num_enum = "0.7"
 num_cpus = "1.0"
