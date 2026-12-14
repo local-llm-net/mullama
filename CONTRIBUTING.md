@@ -366,6 +366,10 @@ src/
 - Handle resource cleanup on errors
 - Document lifetime requirements
 
+## Security
+
+Please don't report security vulnerabilities in a public issue. Use this repository's **Security** tab and choose **Report a vulnerability**, so the report stays private until a fix is ready. [SECURITY.md](./SECURITY.md) covers scope and response times.
+
 ## 🐛 Bug Reports
 
 When reporting bugs, please include:
