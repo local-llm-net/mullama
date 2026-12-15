@@ -114,7 +114,7 @@ tokio-tungstenite = { version = "0.20", optional = true }
 rayon = { version = "1.7", optional = true }
 
 # Audio processing (for multimodal)
-rodio = { version = "0.17", optional = true }
+rodio = { version = "0.22", optional = true }
 hound = { version = "3.5", optional = true }
 symphonia = { version = "0.5", features = ["all"], optional = true }
 rubato = { version = "0.14", optional = true }
