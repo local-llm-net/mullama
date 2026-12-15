@@ -1,13 +1,23 @@
 use std::path::PathBuf;
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 use mullama::daemon::{DEFAULT_HTTP_PORT, DEFAULT_SOCKET};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub(crate) enum LogFormat {
+    Text,
+    Json,
+}
 
 #[derive(Parser)]
 #[command(name = "mullama")]
 #[command(author, version, about = "Multi-model LLM server and client")]
 #[command(propagate_version = true)]
 pub(crate) struct Cli {
+    /// Log output format (defaults to text, or MULLAMA_LOG_FORMAT env var)
+    #[arg(long, global = true, value_enum, ignore_case = true)]
+    pub log_format: Option<LogFormat>,
+
     #[command(subcommand)]
     pub command: Commands,
 }

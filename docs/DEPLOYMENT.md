@@ -52,7 +52,7 @@ mullama serve --host 127.0.0.1 --port 8080
 
 ## Logging
 
-Control log verbosity with environment variables:
+Control log verbosity and format with environment variables or CLI flags:
 
 ```bash
 # Set log level
@@ -63,7 +63,20 @@ MULLAMA_LOG=debug mullama serve
 
 # Module-specific levels
 RUST_LOG=mullama=debug,tower_http=info mullama serve
+
+# Structured JSON logs (one JSON object per line for Loki, Elasticsearch, Datadog, CloudWatch)
+MULLAMA_LOG_FORMAT=json mullama serve
+# Or via CLI flag (overrides MULLAMA_LOG_FORMAT):
+mullama serve --log-format json
 ```
+
+Sample JSON log line:
+
+```json
+{"timestamp":"2026-01-01T00:00:00.123456Z","level":"INFO","fields":{"message":"finished processing request","latency":"1 ms","status":200},"target":"tower_http::trace::on_response","span":{"method":"GET","uri":"/health","version":"HTTP/1.1","name":"request"},"spans":[{"method":"GET","uri":"/health","version":"HTTP/1.1","name":"request"}]}
+```
+
+Prompt and completion text is never logged at `info` level.
 
 ## API Key Authentication
 

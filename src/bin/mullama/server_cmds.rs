@@ -119,7 +119,7 @@ pub(crate) async fn run_server(
         ..Default::default()
     };
     if let Err(e) = spawn_config.save() {
-        eprintln!("Warning: could not save daemon config for restart: {}", e);
+        tracing::warn!("Could not save daemon config for restart: {}", e);
     }
 
     println!("Starting Mullama Daemon...");
@@ -224,7 +224,7 @@ pub(crate) async fn run_server(
                         resolved_models.push((alias, path, None));
                     }
                     Err(e) => {
-                        eprintln!("Failed to resolve {}: {}", spec, e);
+                        tracing::error!("Failed to resolve {}: {}", spec, e);
                         continue;
                     }
                 }
@@ -236,7 +236,7 @@ pub(crate) async fn run_server(
                 let client = match OllamaClient::new() {
                     Ok(c) => c,
                     Err(e) => {
-                        eprintln!("Failed to initialize Ollama client: {}", e);
+                        tracing::error!("Failed to initialize Ollama client: {}", e);
                         continue;
                     }
                 };
@@ -271,7 +271,7 @@ pub(crate) async fn run_server(
                             ));
                         }
                         Err(e) => {
-                            eprintln!("Failed to pull {}: {}", model_name, e);
+                            tracing::error!("Failed to pull {}: {}", model_name, e);
                             continue;
                         }
                     }
@@ -282,7 +282,7 @@ pub(crate) async fn run_server(
                 if path.exists() {
                     resolved_models.push((derive_alias_from_path(&path), path, None));
                 } else {
-                    eprintln!(
+                    tracing::error!(
                         "Unknown model: {} (not found locally or in registries)",
                         name
                     );
@@ -344,8 +344,8 @@ pub(crate) async fn run_server(
             "idle" => Some(HydrationMode::Idle),
             "active" | "parallel" => Some(HydrationMode::Active),
             other => {
-                eprintln!(
-                    "Warning: unknown --hydration '{}' (expected off|idle|active); using default.",
+                tracing::warn!(
+                    "Unknown --hydration '{}' (expected off|idle|active); using default.",
                     other
                 );
                 None
@@ -435,7 +435,7 @@ pub(crate) async fn run_server(
             }
             Err(e) => {
                 println!("FAILED");
-                eprintln!("    Error: {}", e);
+                tracing::error!(model = %config.alias, "Failed to load model: {}", e);
                 load_failures += 1;
             }
         }
@@ -470,7 +470,7 @@ pub(crate) async fn run_server(
         let ipc_daemon = daemon.clone();
         tokio::spawn(async move {
             if let Err(e) = run_ipc_server(ipc_daemon, &ipc_socket).await {
-                eprintln!("IPC server error: {}", e);
+                tracing::error!("IPC server error: {}", e);
             }
         })
     });
@@ -494,7 +494,7 @@ pub(crate) async fn run_server(
                 let router = router.clone();
                 tokio::spawn(async move {
                     if let Err(e) = axum::serve(listener, router).await {
-                        eprintln!("HTTP server error: {}", e);
+                        tracing::error!("HTTP server error: {}", e);
                     }
                 })
             })
@@ -528,7 +528,7 @@ pub(crate) async fn run_server(
         Some(tokio::spawn(async move {
             let router = create_openai_router(http_daemon);
             if let Err(e) = axum::serve(listener, router).await {
-                eprintln!("HTTP server error: {}", e);
+                tracing::error!("HTTP server error: {}", e);
             }
         }))
     } else {
@@ -585,7 +585,7 @@ pub(crate) async fn run_ipc_server(
                 let request = match Request::from_bytes(&msg) {
                     Ok(r) => r,
                     Err(e) => {
-                        eprintln!("Invalid request: {}", e);
+                        tracing::error!("Invalid IPC request: {}", e);
                         continue;
                     }
                 };
@@ -595,19 +595,19 @@ pub(crate) async fn run_ipc_server(
                 let resp_bytes = match response.to_bytes() {
                     Ok(b) => b,
                     Err(e) => {
-                        eprintln!("Serialization error: {}", e);
+                        tracing::error!("IPC serialization error: {}", e);
                         continue;
                     }
                 };
 
                 if let Err(e) = socket.send(nng::Message::from(resp_bytes.as_slice())) {
-                    eprintln!("Send error: {:?}", e);
+                    tracing::error!("IPC send error: {:?}", e);
                 }
             }
             Err(nng::Error::TimedOut) => continue,
             Err(e) => {
                 if !daemon.is_shutdown() {
-                    eprintln!("Receive error: {}", e);
+                    tracing::error!("IPC receive error: {}", e);
                 }
                 break;
             }
