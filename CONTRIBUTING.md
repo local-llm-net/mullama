@@ -2,6 +2,8 @@
 
 Thank you for your interest in contributing to Mullama! We welcome contributions from the community and are excited to work with you to make Mullama the best Rust bindings for llama.cpp.
 
+This file covers what is specific to Mullama. For claiming issues, the Contributors team, mentorship, design discussions and the code of conduct, see the [org-wide contributing guide](https://github.com/local-llm-net/.github/blob/main/CONTRIBUTING.md).
+
 ## 🚀 Quick Start
 
 1. **Fork** the repository
@@ -21,6 +23,34 @@ Rust (stable, 1.89+), CMake, a C++17 compiler, libclang and Git with submodules.
 **[BUILDING.md](BUILDING.md)** has the exact requirements and versions for Linux, macOS and Windows,
 setup scripts (`scripts/setup-dev-macos.sh`, `scripts/setup-dev-windows.ps1`), the build
 environment variables and troubleshooting.
+
+### Verified build and test commands (what CI runs)
+
+On Debian/Ubuntu, these are the packages the Linux CI jobs need (BUILDING.md has macOS, Windows, Fedora and Arch):
+
+```bash
+sudo apt install build-essential cmake pkg-config git libclang-dev libssl-dev
+# Only for --features full (multimodal, audio, format conversion):
+sudo apt install libasound2-dev libpulse-dev libflac-dev libvorbis-dev libopus-dev \
+  libpng-dev libjpeg-dev libtiff-dev libwebp-dev \
+  ffmpeg libavcodec-dev libavformat-dev libavutil-dev libswscale-dev
+```
+
+Then, from a clone with submodules:
+
+```bash
+cargo fmt --all -- --check                  # Format job
+cargo check --no-default-features           # Test job, step 1
+cargo check --features "async,streaming"    # Test job, step 2
+cargo build --features daemon               # macOS and Windows jobs: library plus the mullama CLI/daemon
+cargo test --lib --features daemon          # macOS and Windows jobs: unit tests, no model or FFmpeg needed
+cargo clippy --features full -- -D warnings # Clippy job (needs the FFmpeg/audio packages)
+cargo test --features full                  # Test job, step 3 (needs the FFmpeg/audio packages)
+```
+
+The first five were run on a fresh clone while writing this guide. A shallow submodule fetch took about a minute. The first `cargo check` builds llama.cpp with CMake, which took about 3.5 minutes on a 24-core machine. Each later feature set took 2 to 3 minutes, and `cargo test --lib --features daemon` ran 237 tests in under 10 seconds once built. Plan on 30 to 45 minutes from a clean machine, and on 10 GB of disk. The two `--features full` commands need the FFmpeg and audio packages, and weren't run locally (CI runs them on every PR).
+
+No GPU and no model file are needed for any of these. GPU builds (`LLAMA_CUDA=1`, `LLAMA_METAL=1`, Vulkan) and tests that read a model from `MULLAMA_TEST_MODEL` are not run in CI, so if you change GPU or model-loading code, say in your PR which hardware and model you tested on.
 
 ### Development Dependencies
 
@@ -71,6 +101,39 @@ cargo clippy -- -D warnings
 # Build documentation
 cargo doc --open
 ```
+
+## 🗺️ Code Map
+
+`src/` has more than 30 modules. These are the ones most changes touch:
+
+| Path | What lives there | Start here if you want to... |
+|---|---|---|
+| `src/sys.rs`, `build.rs`, `shim/`, `llama.cpp/` | FFI bindings, the llama.cpp build (CPU/GPU variants), C/C++ shims, and the llama.cpp submodule | change how llama.cpp is built or called (keep `unsafe` code here) |
+| `src/model.rs`, `src/context.rs`, `src/batch.rs`, `src/token.rs`, `src/vocab.rs` | Core API: load a GGUF, create a context, decode batches, tokenize | change the core library API |
+| `src/builder/`, `src/config.rs`, `src/presets.rs` | Builder patterns for model, context and sampler, and configuration | add an option to the library |
+| `src/sampling.rs`, `src/grammar.rs`, `src/structured_output.rs` | Sampling chains, GBNF grammars, JSON-schema output | change how tokens are picked or constrained |
+| `src/chat_template.rs`, `src/embedding.rs`, `src/session.rs` | Chat templates, embeddings, session save/restore | work on chat formatting or embeddings |
+| `src/multimodal/`, `src/format_conversion/`, `src/streaming_audio.rs` | Vision and audio input (mtmd), FFmpeg-based conversion, live audio | work on multimodal features (`--features full`) |
+| `src/modelfile/` | Ollama-style Modelfile parser and serializer | work on Modelfiles (#73) |
+| `src/bin/mullama/` | The `mullama` CLI: clap definitions in `args.rs`, subcommands in `*_cmds.rs` | change or test the command line (#29) |
+| `src/daemon/server/`, `src/daemon/registry.rs`, `src/daemon/ollama/` | The daemon's batching, generation and request handlers; model-name resolution; pulling from the Ollama registry | change how the server runs or fetches models |
+| `src/daemon/openai/` | OpenAI-compatible `/v1/*` endpoints and their request types (`types.rs`) | fix OpenAI API compatibility (#58) |
+| `src/daemon/ollama_api.rs`, `src/daemon/anthropic.rs` | Ollama-compatible `/api/*` endpoints and the Anthropic `/v1/messages` endpoint | fix Ollama or Anthropic compatibility (#46) |
+| `src/daemon/tui/`, `ui/` | Terminal chat UI, and the React web UI embedded with `--features embedded-ui` | work on a user interface |
+| `bindings/` | C ABI (`bindings/ffi`), and Python, Node, Go and PHP bindings built on it | work on a language binding |
+| `tests/`, `examples/`, `bench/` | Integration tests, runnable examples, the Ollama comparison benchmark | add a test or example, or measure performance |
+| `docs/` | Feature status, API reference, daemon, Ollama compatibility, architecture review | read the design before changing it |
+
+## 🌱 Your First Change
+
+These are open, unclaimed code tasks that build and test without a GPU or a model. Comment on the issue to claim it first.
+
+- **#73 Property and fuzz tests for the Modelfile parser.** Start at `parse_str` in `src/modelfile/parser.rs` and `Modelfile::to_string` in `src/modelfile/types.rs`, and run `cargo test --lib --features daemon modelfile`.
+- **#46 Unit tests for Anthropic message conversion.** Start at `convert_messages` and `apply_default_system_prompt` in `src/daemon/anthropic.rs`, which have no tests yet.
+- **#58 `/v1/chat/completions`: honour `max_completion_tokens`, accept a string `stop`, and drop the 512-token default.** The change is limited to the request types and one conversion in `src/daemon/openai/types.rs`.
+- **#29 Parsing tests for the `mullama` CLI.** Add a `#[cfg(test)] mod tests` to `src/bin/mullama/args.rs` using `Cli::try_parse_from` and `CommandFactory::command().debug_assert()`.
+
+The [roadmap board](https://github.com/orgs/local-llm-net/projects/1) has the rest.
 
 ## 🎯 Areas for Contribution
 
@@ -338,17 +401,7 @@ Brief description of what this PR does.
 
 ### Module Organization
 
-```
-src/
-├── lib.rs          # Public API exports
-├── model.rs        # Model loading and management
-├── context.rs      # Context and evaluation
-├── sampling.rs     # Sampling strategies
-├── batch.rs        # Batch processing
-├── sys.rs          # FFI bindings
-├── error.rs        # Error types
-└── utils.rs        # Utility functions
-```
+See the Code Map section above. Public API exports are in `src/lib.rs` and error types in `src/error.rs`.
 
 ### FFI Guidelines
 
@@ -433,9 +486,8 @@ For new features, please:
 ## 🎉 Recognition
 
 Contributors will be:
-- Listed in the CONTRIBUTORS.md file
 - Mentioned in release notes for significant contributions
-- Invited to join the maintainer team for sustained contributions
+- Invited to join the organisation's Contributors team after four merged pull requests (see the [org-wide guide](https://github.com/local-llm-net/.github/blob/main/CONTRIBUTING.md#becoming-a-member))
 
 ## 📄 License
 
