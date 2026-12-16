@@ -782,6 +782,34 @@ jobs:
           cache-to: type=gha,mode=max,scope=cuda
 
   # ============================================================
+  # crates.io packaging check on dry runs (the publish job, which also
+  # dry-runs first, only runs when publishing)
+  # ============================================================
+  crate-dry-run:
+    name: crates.io dry run
+    needs: [prepare]
+    if: needs.prepare.outputs.should_publish != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libasound2-dev libpulse-dev libflac-dev libvorbis-dev libopus-dev \
+            libpng-dev libjpeg-dev libtiff-dev libwebp-dev \
+            ffmpeg libavcodec-dev libavformat-dev libavutil-dev \
+            libclang-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: cargo publish (dry-run)
+        run: cargo publish --dry-run
+
+  # ============================================================
   # Publish: crates.io (OIDC trusted publishing)
   # ============================================================
   publish-crate:
