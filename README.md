@@ -2,10 +2,10 @@
 
 [![Crates.io](https://img.shields.io/crates/v/mullama)](https://crates.io/crates/mullama)
 [![CI](https://img.shields.io/github/actions/workflow/status/local-llm-net/mullama/ci.yml?branch=main&label=CI)](https://github.com/local-llm-net/mullama/actions)
-[![Documentation](https://img.shields.io/badge/docs-docs.local--llm.net-blue)](https://docs.local-llm.net/mullama/)
+[![Documentation](https://img.shields.io/badge/docs-on%20GitHub-blue)](https://github.com/local-llm-net/mullama/tree/main/documentation/docs)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**[Website](https://mullama.local-llm.net)** · **[Docs](https://docs.local-llm.net/mullama/)** · **[GitHub](https://github.com/local-llm-net/mullama)**
+**[Docs](https://github.com/local-llm-net/mullama/tree/main/documentation/docs)** · **[Releases](https://github.com/local-llm-net/mullama/releases/latest)** · **[Benchmarks vs Ollama](https://github.com/local-llm-net/mullama/blob/main/bench/README.md)** · [local-llm.net](https://www.local-llm.net) (project site and hosted docs coming soon)
 
 ![Mullama's built-in web UI chat view: a locally loaded Qwen2.5 0.5B model answering a request for three tips on writing clear commit messages](docs/images/web-ui-chat.png)
 
@@ -14,6 +14,14 @@
 Mullama is a local LLM runtime built on `llama.cpp` that runs GGUF models — Llama 3.2, Qwen 2.5, DeepSeek R1, Mistral, Phi 3, Gemma 2, LLaVA, and any other GGUF file from Hugging Face — directly inside your application. It exposes the same CLI as Ollama (`mullama run`, `pull`, `serve`, `chat`) plus native bindings for **Rust, Python, Node.js, Go, PHP, and C/C++**, so you can either run it as a server with OpenAI- and Anthropic-compatible HTTP APIs, or embed the inference engine in-process with zero HTTP overhead.
 
 If you want to run a local LLM in your stack without an Ollama daemon, without spawning a Python subprocess from your Node app, and without writing your own FFI to `llama.cpp` — Mullama is the single dependency that covers all of it.
+
+**Same engine speed as Ollama on the same GGUF file.** Qwen2.5-0.5B-Instruct (Q4_K_M), release build, `flash_attn=false`, Intel i9-12950HX laptop CPU, decode-only engine tok/s, interleaved 8-run medians:
+
+| | mullama | Ollama |
+|---|---|---|
+| tok/s | ~74.6 | ~76.0 |
+
+That is ~1.02x, within thermal noise (both span 67–80 tok/s run to run on this CPU). Both engines run llama.cpp. Method, history and caveats: [bench/README.md](https://github.com/local-llm-net/mullama/blob/main/bench/README.md) (Performance section).
 
 ## Install
 
@@ -88,7 +96,7 @@ Every request except `/health` needs a bearer token. mullama generates one on fi
 
 ![mullama serve --lan --tailscale: the Remote access (beta) banner with LAN and Tailscale URLs, mDNS advertisement, token location, plain-HTTP warning and the pairing QR code](docs/images/remote-access.png)
 
-<sub>Real output with Qwen2.5-0.5B-Instruct. The token is a throwaway that was rotated afterwards. The Tailscale name and IP are replaced with placeholders (`devbox.example-tailnet.ts.net`, `100.101.102.103`) in the text and the QR code. Details: [Remote access docs](https://docs.local-llm.net/mullama/daemon/remote-access/).</sub>
+<sub>Real output with Qwen2.5-0.5B-Instruct. The token is a throwaway that was rotated afterwards. The Tailscale name and IP are replaced with placeholders (`devbox.example-tailnet.ts.net`, `100.101.102.103`) in the text and the QR code. Details: [Remote access docs](https://github.com/local-llm-net/mullama/blob/main/documentation/docs/daemon/remote-access.md).</sub>
 
 ## Quick start (library)
 
@@ -185,7 +193,7 @@ Anything else in GGUF format works via `hf:owner/repo` (e.g. `hf:bartowski/Llama
 | Anthropic Messages API | ✓ | ✓ | ✓ (`llama-server`) | ✗ | ✓ |
 | Built-in web UI | ✓ | ✗ (desktop app only) | ✓ (`llama-server`) | ✗ | ✗ |
 
-[Full comparison](https://docs.local-llm.net/mullama/comparison/vs-ollama/) · [Migration guide from Ollama](https://docs.local-llm.net/mullama/comparison/migration-from-ollama/)
+[Full comparison](https://github.com/local-llm-net/mullama/blob/main/documentation/docs/comparison/vs-ollama.md) · [Migration guide from Ollama](https://github.com/local-llm-net/mullama/blob/main/documentation/docs/comparison/migration-from-ollama.md)
 
 ## What you can build
 
@@ -231,7 +239,7 @@ Yes. Point any OpenAI-compatible client at `http://localhost:8080/v1`. LangChain
 
 ### Does Mullama support function calling / tool use?
 
-Yes for OpenAI-style `tools` in the chat completion API, for models whose Modelfile sets a `TOOLFORMAT`, and for grammar-constrained JSON output via the underlying `llama.cpp` grammar feature. See [function/tool calling](https://docs.local-llm.net/mullama/daemon/openai-api/#functiontool-calling).
+Yes for OpenAI-style `tools` in the chat completion API, for models whose Modelfile sets a `TOOLFORMAT`, and for grammar-constrained JSON output via the underlying `llama.cpp` grammar feature. See [function/tool calling](https://github.com/local-llm-net/mullama/blob/main/documentation/docs/daemon/openai-api.md#functiontool-calling).
 
 ### What's the license?
 
@@ -243,7 +251,7 @@ MIT. Pure permissive — use it in commercial products without restriction.
 
 ## Documentation
 
-Full documentation: **[docs.local-llm.net/mullama](https://docs.local-llm.net/mullama/)**.
+Full documentation: **[documentation/docs](https://github.com/local-llm-net/mullama/tree/main/documentation/docs)** (Markdown sources; the hosted site at docs.local-llm.net is coming soon).
 
 Topics: installation, library usage per language, daemon configuration, API reference (OpenAI, Anthropic, Ollama-compatible), Modelfile format, GPU configuration, multimodal pipeline, streaming audio, embeddings, RAG patterns, deployment recipes (Docker, Kubernetes, systemd, launchd).
 
@@ -265,6 +273,20 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for guidelines.
 
 MIT — see [LICENSE](LICENSE).
 
+## Which local-llm.net project should I use?
+
+| If you want to... | Use |
+|---|---|
+| Run local models today: a production server and in-process bindings, backed by llama.cpp | [mullama](https://github.com/local-llm-net/mullama) |
+| Run many model architectures in pure Rust | [unillm](https://github.com/local-llm-net/unillm) |
+| Understand GPU serving, with every inference step an inspectable micro-op | [rullur](https://github.com/local-llm-net/rullur) |
+| Measure honestly: evaluation methodology and AOT-compiled deployment bundles | [smid](https://github.com/local-llm-net/smid) |
+| Run GGUF models from .NET | [llmdot](https://github.com/local-llm-net/llmdot) |
+| Run models on-device in a Flutter / mobile app | [llamafu](https://github.com/local-llm-net/llamafu) |
+| Use a desktop app to chat with local models and your documents | [clowd](https://github.com/local-llm-net/clowd) |
+| Explore an experiment: LLM inference in a bare-metal unikernel | [cllm](https://github.com/local-llm-net/cllm) |
+| Learn how LLMs work by building one | [zigllm](https://github.com/local-llm-net/zigllm) |
+
 ---
 
 ## Part of the local-llm.net stack
@@ -274,13 +296,13 @@ MIT — see [LICENSE](LICENSE).
 | Project | Language | What it does |
 |---|---|---|
 | mullama **(this project)** | Python · Node · Go · PHP · Rust · C | Local LLM runtime & server, drop-in Ollama alternative |
-| [unillm](https://github.com/local-llm-net/unillm) | Rust | Modular inference runtime, 47 architectures |
+| [unillm](https://github.com/local-llm-net/unillm) | Rust | Modular pure-Rust inference runtime, 47 architectures implemented (LLaMA validated with real weights) |
 | [llamafu](https://github.com/local-llm-net/llamafu) | Dart / Flutter | On-device inference for mobile apps |
 | [llmdot](https://github.com/local-llm-net/llmdot) | C# / .NET | Local GGUF inference for the .NET ecosystem |
-| [cllm](https://github.com/local-llm-net/cllm) | C | Bare-metal unikernel — boots straight into inference |
+| [cllm](https://github.com/local-llm-net/cllm) | C | Bare-metal unikernel — boots and serves HTTP; linking inference in is in progress |
 | [zigllm](https://github.com/local-llm-net/zigllm) | Zig | Learn LLMs by building one, from tensors to text |
 | [clowd](https://github.com/local-llm-net/clowd) | Rust / Tauri | CPU-first desktop AI assistant with document RAG and MCP tools |
 | [rullur](https://github.com/local-llm-net/rullur) | Rust | Transparent inference engine, every step an inspectable micro-op |
 | [smid](https://github.com/local-llm-net/smid) | Rust | Compile a known LLM deployment into an immutable .smid bundle |
 
-🌐 [www.local-llm.net](https://www.local-llm.net) · 📚 [docs.local-llm.net](https://docs.local-llm.net) · 🐙 [github.com/local-llm-net](https://github.com/local-llm-net)
+🌐 [www.local-llm.net](https://www.local-llm.net) · 📚 docs.local-llm.net (coming soon) · 🐙 [github.com/local-llm-net](https://github.com/local-llm-net)
