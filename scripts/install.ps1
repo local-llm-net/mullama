@@ -1,5 +1,5 @@
 # Mullama installer script for Windows
-# Usage: iwr https://mullama.local-llm.net/install.ps1 -useb | iex
+# Usage: iwr https://raw.githubusercontent.com/local-llm-net/mullama/main/scripts/install.ps1 -useb | iex
 
 $ErrorActionPreference = "Stop"
 

@@ -7,13 +7,13 @@ This guide will help you get up and running with Mullama quickly.
 **One-liner (Linux/macOS):**
 
 ```bash
-curl -fsSL https://mullama.local-llm.net/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/local-llm-net/mullama/main/scripts/install.sh | sh
 ```
 
 **Windows (PowerShell):**
 
 ```powershell
-iwr -useb https://mullama.local-llm.net/install.ps1 | iex
+iwr -useb https://raw.githubusercontent.com/local-llm-net/mullama/main/scripts/install.ps1 | iex
 ```
 
 **Then run your first model:**
@@ -44,6 +44,9 @@ Use the one-liner above, or install with Cargo:
 ```bash
 cargo install mullama --features daemon
 ```
+
+crates.io has 0.3.0 until the next tagged release publishes (#22). For the current code, install from git:
+`cargo install --git https://github.com/local-llm-net/mullama mullama --features daemon`.
 
 ### Rust Library
 

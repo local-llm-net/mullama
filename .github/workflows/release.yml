@@ -518,10 +518,14 @@ jobs:
             target: x86_64
             manylinux: '2_28'
             cli_triple: x86_64-unknown-linux-gnu
+            # Interpreters shipped in the manylinux container (/opt/python).
+            interpreters: python3.9 python3.10 python3.11 python3.12 python3.13
           - os: ubuntu-24.04-arm
             target: aarch64
             manylinux: '2_28'
             cli_triple: aarch64-unknown-linux-gnu
+            # Interpreters shipped in the manylinux container (/opt/python).
+            interpreters: python3.9 python3.10 python3.11 python3.12 python3.13
           - os: macos-15-intel
             target: x86_64
             cli_triple: x86_64-apple-darwin
@@ -546,9 +550,17 @@ jobs:
             ffmpeg libavcodec-dev libavformat-dev libavutil-dev \
             libclang-dev
 
+      # One wheel per CPython version: rust-numpy does not support the
+      # stable ABI (abi3), so a single cp311 wheel would leave every other
+      # Python version without a binary (and there is no sdist fallback).
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.11'
+          python-version: |
+            3.9
+            3.10
+            3.11
+            3.12
+            3.13
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -576,7 +588,7 @@ jobs:
         with:
           working-directory: bindings/python
           target: ${{ matrix.target }}
-          args: --release --out dist
+          args: --release --out dist ${{ matrix.interpreters && format('-i {0}', matrix.interpreters) || '--find-interpreter' }}
           # Linux: built in the manylinux_2_28 container, but llama.cpp's C++
           # needs GLIBCXX_3.4.25+, so the wheels are tagged manylinux_2_31
           # (glibc 2.31+: Ubuntu 20.04, Debian 11 and later).
@@ -770,6 +782,34 @@ jobs:
           cache-to: type=gha,mode=max,scope=cuda
 
   # ============================================================
+  # crates.io packaging check on dry runs (the publish job, which also
+  # dry-runs first, only runs when publishing)
+  # ============================================================
+  crate-dry-run:
+    name: crates.io dry run
+    needs: [prepare]
+    if: needs.prepare.outputs.should_publish != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libasound2-dev libpulse-dev libflac-dev libvorbis-dev libopus-dev \
+            libpng-dev libjpeg-dev libtiff-dev libwebp-dev \
+            ffmpeg libavcodec-dev libavformat-dev libavutil-dev \
+            libclang-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: cargo publish (dry-run)
+        run: cargo publish --dry-run
+
+  # ============================================================
   # Publish: crates.io (OIDC trusted publishing)
   # ============================================================
   publish-crate:
@@ -797,19 +837,29 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      # Dry-run first: it needs no token, so packaging problems surface even
+      # when the registry credentials are not configured yet.
+      - name: cargo publish (dry-run)
+        run: cargo publish --dry-run
+
+      # Trusted publishing (preferred). Requires a crates.io trusted publisher
+      # for local-llm-net/mullama, workflow release.yml, environment crates-io.
+      # If it is not configured yet, fall back to a CARGO_REGISTRY_TOKEN secret.
       - name: Authenticate to crates.io (OIDC)
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9  # v1.0.6
         id: crates-auth
-
-      - name: cargo publish (dry-run)
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.crates-auth.outputs.token }}
-        run: cargo publish --dry-run
+        continue-on-error: true
 
       - name: cargo publish
         env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.crates-auth.outputs.token }}
-        run: cargo publish
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates-auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CARGO_REGISTRY_TOKEN}" ]; then
+            echo "::error::No crates.io credentials: configure trusted publishing for local-llm-net/mullama (workflow release.yml, environment crates-io) or add a CARGO_REGISTRY_TOKEN secret to the crates-io environment."
+            exit 1
+          fi
+          cargo publish
 
   # ============================================================
   # Publish: PyPI (OIDC trusted publishing)
@@ -830,8 +880,10 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: List wheels
-        run: ls -la dist/
+      - name: List and check wheels
+        run: |
+          ls -la dist/
+          pipx run twine check dist/*
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
@@ -839,27 +891,21 @@ jobs:
           packages-dir: dist/
 
   # ============================================================
-  # Publish: npm (OIDC trusted publishing + provenance)
+  # npm package: one package carrying every platform's prebuilt .node
+  # module and CLI binary (index.js / bin/mullama.js load the local file
+  # for the running platform first). Runs on dry runs too, so packaging
+  # breakage shows up before a tag is pushed.
   # ============================================================
-  publish-npm:
-    name: Publish to npm
+  package-npm:
+    name: Package npm tarball
     needs: [prepare, build-node-modules]
-    if: needs.prepare.outputs.should_publish == 'true'
     runs-on: ubuntu-latest
-    environment: npm
-    permissions:
-      contents: read
-      id-token: write
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
-          registry-url: 'https://registry.npmjs.org'
-
-      - name: Ensure npm CLI supports OIDC trusted publishing
-        run: npm install -g npm@latest
 
       - name: Download native modules
         uses: actions/download-artifact@v8
@@ -871,31 +917,76 @@ jobs:
         working-directory: bindings/node
         run: |
           set -euo pipefail
-          mkdir -p npm
           for dir in artifacts/node-*/; do
             arch=$(basename "$dir" | sed 's/^node-//')
-            mkdir -p "npm/${arch}"
-            # Per-arch staging (for any napi prepublish flow)
-            cp "$dir"*.node "npm/${arch}/" 2>/dev/null || true
-            cp "$dir"mullama-cli."${arch}"* "npm/${arch}/" 2>/dev/null || true
-            # Root bundling (matches package.json `files` globs)
-            cp "$dir"*.node ./ 2>/dev/null || true
-            cp "$dir"mullama-cli."${arch}"* ./ 2>/dev/null || true
+            cp "$dir"*.node ./
+            cp "$dir"mullama-cli."${arch}"* ./
           done
-          # Make sure CLI binaries on Unix are executable
-          chmod +x mullama-cli.* 2>/dev/null || true
-          echo "--- bindings/node root:"
-          ls -la *.node mullama-cli.* 2>/dev/null || true
-          echo "--- bindings/node/npm tree:"
-          ls -laR npm/
+          chmod +x mullama-cli.*
+          # Every platform listed in the build matrix must be present.
+          for arch in linux-x64-gnu linux-arm64-gnu darwin-x64 darwin-arm64 win32-x64-msvc; do
+            test -f "mullama.${arch}.node" || { echo "::error::missing mullama.${arch}.node"; exit 1; }
+            ls mullama-cli."${arch}"* >/dev/null || { echo "::error::missing mullama-cli.${arch}"; exit 1; }
+          done
+          ls -la *.node mullama-cli.*
 
-      - name: npm install (without lifecycle scripts)
+      # No lifecycle scripts: the old prepublishOnly ran `napi prepublish`,
+      # which expects per-platform npm/<triple>/package.json directories and
+      # tries to create a GitHub release with no token (v0.5.1 failure, #22).
+      - name: npm pack
         working-directory: bindings/node
-        run: npm ci --ignore-scripts || npm install --ignore-scripts
+        run: |
+          set -euo pipefail
+          npm pkg set version="${{ needs.prepare.outputs.version }}"
+          npm pack --ignore-scripts
+          ls -la mullama-*.tgz
 
-      - name: npm publish (OIDC + provenance)
-        working-directory: bindings/node
-        run: npm publish --provenance --access public
+      - name: Upload npm tarball
+        uses: actions/upload-artifact@v7
+        with:
+          name: npm-tarball
+          path: bindings/node/mullama-*.tgz
+
+  # ============================================================
+  # Publish: npm (OIDC trusted publishing + provenance)
+  # ============================================================
+  publish-npm:
+    name: Publish to npm
+    needs: [prepare, package-npm]
+    if: needs.prepare.outputs.should_publish == 'true'
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Ensure npm CLI supports OIDC trusted publishing
+        run: npm install -g npm@latest
+
+      - name: Download npm tarball
+        uses: actions/download-artifact@v8
+        with:
+          name: npm-tarball
+          path: npm-dist
+
+      # Trusted publishing is used when configured on npmjs.com for this
+      # repository/workflow/environment. npm only lets you add a trusted
+      # publisher to a package that already exists, so the very first
+      # publish needs an NPM_TOKEN secret (automation token) in the npm
+      # environment; it can be deleted afterwards.
+      - name: npm publish (provenance)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG=latest
+          if [ "${{ needs.prepare.outputs.is_prerelease }}" = "true" ]; then TAG=next; fi
+          npm publish npm-dist/mullama-*.tgz --provenance --access public --tag "$TAG"
 
   # ============================================================
   # GitHub Release: CLI + FFI archives, checksums

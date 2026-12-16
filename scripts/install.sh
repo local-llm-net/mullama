@@ -1,6 +1,6 @@
 #!/bin/sh
 # Mullama installer script for Linux and macOS
-# Usage: curl -fsSL https://mullama.local-llm.net/install.sh | sh
+# Usage: curl -fsSL https://raw.githubusercontent.com/local-llm-net/mullama/main/scripts/install.sh | sh
 
 set -e
 
