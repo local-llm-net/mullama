@@ -11,6 +11,7 @@ services:
       - models:/models
     environment:
       - MULLAMA_LOG=info
+      # - MULLAMA_LOG_FORMAT=json
     restart: unless-stopped
 
 volumes:
