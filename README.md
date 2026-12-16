@@ -19,12 +19,12 @@ If you want to run a local LLM in your stack without an Ollama daemon, without s
 
 ```bash
 # Linux / macOS: installs the latest release binary to ~/.local/bin
-curl -fsSL https://mullama.local-llm.net/install.sh | sh
-# (same script, straight from GitHub)
 curl -fsSL https://raw.githubusercontent.com/local-llm-net/mullama/main/scripts/install.sh | sh
 
 # Windows (PowerShell)
-iwr -useb https://mullama.local-llm.net/install.ps1 | iex
+iwr -useb https://raw.githubusercontent.com/local-llm-net/mullama/main/scripts/install.ps1 | iex
+
+# macOS / Linux with Homebrew: see packaging/homebrew/ (a tap is not published yet)
 
 # Docker (serves on port 8080). The ghcr.io/local-llm-net/mullama image is not public yet (#19),
 # so build it from a `git clone --recursive` of this repository (Dockerfile.cuda for NVIDIA GPUs):

@@ -4,7 +4,7 @@ Mullama is a drop-in replacement for Ollama. This guide covers everything you ne
 
 ## Quick Checklist
 
-- [ ] Install Mullama: `curl -fsSL https://mullama.local-llm.net/install.sh | sh`
+- [ ] Install Mullama: `curl -fsSL https://raw.githubusercontent.com/local-llm-net/mullama/main/scripts/install.sh | sh`
 - [ ] Your CLI commands work unchanged
 - [ ] Your Modelfiles work unchanged
 - [ ] Update API endpoint from `localhost:11434` to `localhost:8080`
