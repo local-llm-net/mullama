@@ -43,6 +43,12 @@ pub(super) fn generate_tokens(
     sink: &TokenSink<'_>,
     render_special: bool,
 ) -> Result<GenerationResult, MullamaError> {
+    // Never generate past the context window (requests without a limit
+    // run until the model stops or the context is full).
+    let used = (context.kv_cache_seq_pos_max(0) + 1).max(0) as usize;
+    let max_tokens =
+        crate::daemon::server::batcher::cap_to_context(max_tokens, used, context.n_ctx() as usize);
+
     let mut generated = String::with_capacity(match sink {
         TokenSink::Buffer => (max_tokens as usize) * 6,
         TokenSink::Stream { .. } => 256,

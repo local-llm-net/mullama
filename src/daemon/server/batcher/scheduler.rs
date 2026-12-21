@@ -338,26 +338,29 @@ impl BatchScheduler {
         tracing::warn!(slot = idx, "LRU-evicted slot due to memory pressure");
     }
 
-    fn assign_to_first_idle(&mut self, task: BatchTask) -> bool {
+    fn assign_to_first_idle(&mut self, mut task: BatchTask) -> bool {
         // Pre-flight overflow guard: under `kv_unified=true` (the mullama
-        // default), all seq_ids share a single n_ctx-cell KV pool. A
-        // request whose prompt + max_tokens couldn't possibly fit on its
-        // own should fail fast with a clear error rather than crash
-        // `llama_decode` deep in the tick (which produces the cryptic
-        // "decode: failed to find a memory slot for batch of size N").
+        // default), all seq_ids share a single n_ctx-cell KV pool. A prompt
+        // that leaves no room to generate should fail fast with a clear
+        // error rather than crash `llama_decode` deep in the tick (which
+        // produces the cryptic "decode: failed to find a memory slot for
+        // batch of size N"). Otherwise generation is capped at the room left
+        // in the context window, as llama-server does: requests without a
+        // limit run until the model stops or the context is full.
         let n_ctx = self.context.n_ctx() as usize;
         let prompt_len = task.prompt_tokens.len();
-        if prompt_len.saturating_add(task.max_tokens as usize) > n_ctx {
+        if prompt_len >= n_ctx {
             reply_err(
                 task.reply,
                 MullamaError::OperationFailed(format!(
-                    "request exceeds context window: prompt {} + max_tokens {} > n_ctx {}; \
+                    "request exceeds context window: prompt {} tokens >= n_ctx {}; \
                      set `session_keep_turns` to enable sliding-window pruning or raise `-c <N>`",
-                    prompt_len, task.max_tokens, n_ctx
+                    prompt_len, n_ctx
                 )),
             );
             return true; // task handled (errored); keep scheduler running
         }
+        task.max_tokens = cap_to_context(task.max_tokens, prompt_len, n_ctx);
         // Slot selection: prefer a slot whose cached session_id matches
         // this task's (cross-turn KV reuse); fall back to any idle slot.
         let chosen_idx = if let Some(sid) = task.session_id.as_deref() {
@@ -760,5 +763,24 @@ impl BatchScheduler {
         let _ = overhead_pre;
         self.stats.record(&tstats);
         Ok(())
+    }
+}
+
+/// Cap `max_tokens` to the room a prompt of `prompt_len` tokens leaves in an
+/// `n_ctx`-token context window.
+pub(crate) fn cap_to_context(max_tokens: u32, prompt_len: usize, n_ctx: usize) -> u32 {
+    let room = n_ctx.saturating_sub(prompt_len);
+    max_tokens.min(u32::try_from(room).unwrap_or(u32::MAX))
+}
+
+#[cfg(test)]
+mod cap_tests {
+    use super::cap_to_context;
+
+    #[test]
+    fn caps_at_the_room_left_in_the_context() {
+        assert_eq!(cap_to_context(4096, 100, 2048), 1948);
+        assert_eq!(cap_to_context(50, 100, 2048), 50);
+        assert_eq!(cap_to_context(10, 2048, 2048), 0);
     }
 }
