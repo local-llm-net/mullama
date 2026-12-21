@@ -99,7 +99,8 @@ Generate a chat completion from a conversation history.
 | `messages` | array | Yes | -- | Conversation messages |
 | `temperature` | float | No | 0.7 | Sampling temperature (0.0-2.0) |
 | `top_p` | float | No | 0.9 | Nucleus sampling threshold |
-| `max_tokens` | integer | No | 512 | Maximum tokens to generate |
+| `max_completion_tokens` | integer | No | no limit | Maximum tokens to generate. Wins over `max_tokens` if both are sent |
+| `max_tokens` | integer | No | no limit | Maximum tokens to generate (older name) |
 | `stream` | boolean | No | false | Enable SSE streaming |
 | `stop` | string/array | No | -- | Stop sequence(s) |
 | `n` | integer | No | 1 | Number of completions |
@@ -107,6 +108,8 @@ Generate a chat completion from a conversation history.
 | `presence_penalty` | float | No | 0.0 | Presence penalty (-2.0 to 2.0) |
 | `seed` | integer | No | -- | Random seed for reproducibility |
 | `user` | string | No | -- | End-user identifier (logged, not used) |
+
+**Token limit.** Without `max_tokens` or `max_completion_tokens`, generation runs until the model stops or the context window is full, as with OpenAI and Ollama. The server's `--max-tokens-limit` (default 4096) caps every request: a larger explicit limit is rejected, and a request without a limit stops there. A limit larger than the room left in the context window (`-c`) is reduced to fit.
 
 ### Message Format
 
@@ -252,7 +255,7 @@ Generate a text completion from a prompt (legacy completions API).
 |-------|------|----------|---------|-------------|
 | `model` | string | No | daemon default | Model identifier |
 | `prompt` | string | Yes | -- | Input text |
-| `max_tokens` | integer | No | 512 | Maximum tokens |
+| `max_tokens` | integer | No | no limit | Maximum tokens |
 | `temperature` | float | No | 0.7 | Sampling temperature |
 | `top_p` | float | No | 0.9 | Nucleus sampling |
 | `stream` | boolean | No | false | Enable SSE streaming |
@@ -470,7 +473,7 @@ for line in response.iter_lines():
 | `messages` | Yes | system, user, assistant roles |
 | `temperature` | Yes | 0.0 - 2.0 |
 | `top_p` | Yes | 0.0 - 1.0 |
-| `max_tokens` | Yes | Model-dependent maximum |
+| `max_tokens` / `max_completion_tokens` | Yes | No limit by default, see below |
 | `stream` | Yes | SSE format |
 | `stop` | Yes | String or array |
 | `n` | Yes | Number of completions |
@@ -485,7 +488,7 @@ for line in response.iter_lines():
 |-----------|--------|-------|
 | `tools` / `functions` | Partial | Depends on model and Modelfile config |
 | `tool_choice` | Partial | Basic support |
-| `response_format` | Partial | `json_object` mode via system prompt |
+| `response_format` | Yes | `json_object` and `json_schema`, enforced with a grammar built by llama.cpp's JSON-schema converter |
 | `logprobs` | No | Not implemented |
 | `top_logprobs` | No | Not implemented |
 | `logit_bias` | No | Not implemented |
@@ -600,7 +603,7 @@ curl http://localhost:8080/v1/chat/completions \
 | **Billing** | Pay per token | Free (local inference) |
 | **logprobs** | Supported | Not implemented |
 | **logit_bias** | Supported | Not implemented |
-| **response_format** | Full JSON mode | Partial (via system prompt) |
+| **response_format** | Full JSON mode | `json_object` and `json_schema` (grammar-constrained) |
 | **Tool calling** | Full support | Model-dependent |
 | **Vision** | GPT-4V | Requires vision model (LLaVA, etc.) |
 | **Embeddings** | Multiple models | Single loaded model |

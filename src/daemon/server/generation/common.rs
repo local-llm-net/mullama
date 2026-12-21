@@ -43,6 +43,12 @@ pub(super) fn generate_tokens(
     sink: &TokenSink<'_>,
     render_special: bool,
 ) -> Result<GenerationResult, MullamaError> {
+    // Never generate past the context window (requests without a limit
+    // run until the model stops or the context is full).
+    let used = (context.kv_cache_seq_pos_max(0) + 1).max(0) as usize;
+    let max_tokens =
+        crate::daemon::server::batcher::cap_to_context(max_tokens, used, context.n_ctx() as usize);
+
     let mut generated = String::with_capacity(match sink {
         TokenSink::Buffer => (max_tokens as usize) * 6,
         TokenSink::Stream { .. } => 256,
@@ -170,24 +176,70 @@ pub(super) fn generate_tokens(
 }
 
 /// Resolve a response format into an optional GBNF grammar string.
+///
+/// Both JSON modes use llama.cpp's JSON-schema converter, so the grammar is
+/// one llama.cpp's parser accepts; `json_object` means "any JSON object".
 pub(super) fn resolve_grammar(response_format: Option<&ResponseFormat>) -> Option<String> {
-    match response_format {
-        Some(ResponseFormat::JsonSchema { json_schema }) => {
-            match crate::structured_output::JsonSchemaConverter::convert(&json_schema.schema) {
-                Ok(grammar) => Some(grammar.to_gbnf()),
-                Err(e) => {
-                    tracing::warn!("Failed to convert JSON schema to grammar: {}", e);
-                    None
-                }
-            }
+    let schema = match response_format {
+        Some(ResponseFormat::JsonSchema { json_schema }) => json_schema.schema.clone(),
+        Some(ResponseFormat::JsonObject) => serde_json::json!({"type": "object"}),
+        Some(ResponseFormat::Text) | None => return None,
+    };
+    match crate::structured_output::json_schema_to_gbnf(&schema) {
+        Ok(grammar) => Some(grammar),
+        Err(e) => {
+            tracing::warn!("Failed to convert JSON schema to grammar: {}", e);
+            None
         }
-        Some(ResponseFormat::JsonObject) => match crate::grammar::presets::json() {
-            Ok(grammar) => Some(grammar.to_gbnf()),
-            Err(e) => {
-                tracing::warn!("Failed to create JSON grammar: {}", e);
-                None
-            }
-        },
-        Some(ResponseFormat::Text) | None => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::daemon::protocol::JsonSchemaSpec;
+
+    fn schema_format(schema: serde_json::Value) -> ResponseFormat {
+        ResponseFormat::JsonSchema {
+            json_schema: JsonSchemaSpec {
+                name: "answer".to_string(),
+                schema,
+                strict: false,
+            },
+        }
+    }
+
+    #[test]
+    fn json_modes_yield_grammars_llama_cpp_accepts() {
+        let formats = [
+            ResponseFormat::JsonObject,
+            schema_format(serde_json::json!({"type": "object"})),
+            schema_format(serde_json::json!({
+                "type": "object",
+                "properties": {"name": {"type": "string"}, "age": {"type": "integer"}},
+                "required": ["name", "age"]
+            })),
+            schema_format(serde_json::json!({"type": "array", "items": {"type": "string"}})),
+            schema_format(serde_json::json!({"enum": ["a", "b"]})),
+        ];
+        for format in &formats {
+            let gbnf = resolve_grammar(Some(format))
+                .unwrap_or_else(|| panic!("no grammar for {:?}", format));
+            crate::grammar::validate_gbnf(&gbnf)
+                .unwrap_or_else(|e| panic!("{:?}: {}\n{}", format, e, gbnf));
+        }
+    }
+
+    #[test]
+    fn json_object_allows_more_than_an_empty_object() {
+        let gbnf = resolve_grammar(Some(&ResponseFormat::JsonObject)).unwrap();
+        // v0.5.1's preset only allowed the literal `{}`.
+        assert!(gbnf.contains("string"), "{}", gbnf);
+    }
+
+    #[test]
+    fn text_and_none_are_unconstrained() {
+        assert!(resolve_grammar(None).is_none());
+        assert!(resolve_grammar(Some(&ResponseFormat::Text)).is_none());
     }
 }

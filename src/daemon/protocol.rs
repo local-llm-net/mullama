@@ -64,6 +64,9 @@ pub struct ModelLoadParams {
 pub struct ChatCompletionParams {
     pub model: Option<String>,
     pub messages: Vec<ChatMessage>,
+    /// Tokens to generate. `0` means no limit: generate until the model
+    /// stops or the context window is full, up to the server's
+    /// `max_tokens_per_request`.
     #[serde(default = "default_max_tokens")]
     pub max_tokens: u32,
     #[serde(default)]
@@ -114,6 +117,9 @@ pub struct ChatCompletionParams {
 pub struct CompletionParams {
     pub model: Option<String>,
     pub prompt: String,
+    /// Tokens to generate. `0` means no limit: generate until the model
+    /// stops or the context window is full, up to the server's
+    /// `max_tokens_per_request`.
     #[serde(default = "default_max_tokens")]
     pub max_tokens: u32,
     #[serde(default)]

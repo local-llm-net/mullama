@@ -15,9 +15,9 @@ impl Daemon {
     #[allow(clippy::result_large_err)]
     pub async fn handle_chat_completion_streaming(
         &self,
-        params: ChatCompletionParams,
+        mut params: ChatCompletionParams,
     ) -> Result<(mpsc::Receiver<StreamChunk>, u32, String, String), Response> {
-        self.validate_max_tokens(params.max_tokens)?;
+        params.max_tokens = self.resolve_max_tokens(params.max_tokens)?;
 
         let loaded = match self.models.get(params.model.as_deref()).await {
             Ok(m) => m,
@@ -176,16 +176,20 @@ impl Daemon {
         }
     }
 
-    pub(crate) async fn handle_chat_completion(&self, params: ChatCompletionParams) -> Response {
+    pub(crate) async fn handle_chat_completion(
+        &self,
+        mut params: ChatCompletionParams,
+    ) -> Response {
         if params.stream {
             return Response::error(
                 ErrorCode::InvalidRequest,
                 "Streaming chat over IPC Request::ChatCompletion is not supported; use streaming HTTP endpoints",
             );
         }
-        if let Err(resp) = self.validate_max_tokens(params.max_tokens) {
-            return resp;
-        }
+        params.max_tokens = match self.resolve_max_tokens(params.max_tokens) {
+            Ok(n) => n,
+            Err(resp) => return resp,
+        };
 
         let loaded = match self.models.get(params.model.as_deref()).await {
             Ok(m) => m,
@@ -337,16 +341,17 @@ impl Daemon {
         }
     }
 
-    pub(crate) async fn handle_completion(&self, params: CompletionParams) -> Response {
+    pub(crate) async fn handle_completion(&self, mut params: CompletionParams) -> Response {
         if params.stream {
             return Response::error(
                 ErrorCode::InvalidRequest,
                 "Streaming completion over IPC Request::Completion is not supported; use /v1/completions with stream=true",
             );
         }
-        if let Err(resp) = self.validate_max_tokens(params.max_tokens) {
-            return resp;
-        }
+        params.max_tokens = match self.resolve_max_tokens(params.max_tokens) {
+            Ok(n) => n,
+            Err(resp) => return resp,
+        };
 
         let loaded = match self.models.get(params.model.as_deref()).await {
             Ok(m) => m,
@@ -397,9 +402,9 @@ impl Daemon {
     #[allow(clippy::result_large_err)]
     pub async fn handle_completion_streaming(
         &self,
-        params: CompletionParams,
+        mut params: CompletionParams,
     ) -> Result<(mpsc::Receiver<StreamChunk>, u32, String, String), Response> {
-        self.validate_max_tokens(params.max_tokens)?;
+        params.max_tokens = self.resolve_max_tokens(params.max_tokens)?;
 
         let loaded = match self.models.get(params.model.as_deref()).await {
             Ok(m) => m,

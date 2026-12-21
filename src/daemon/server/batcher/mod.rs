@@ -24,6 +24,7 @@ use crate::{Context, Model, MullamaError, SamplerParams};
 mod scheduler;
 mod slot;
 
+pub(crate) use scheduler::cap_to_context;
 pub use scheduler::BatchScheduler;
 
 /// A unit of work submitted to the scheduler. Carries everything the
