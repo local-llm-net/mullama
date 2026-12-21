@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Ollama `/api/chat` accepts `format` (`"json"` or a JSON schema, enforced with a grammar) and `tools` (calls returned as `message.tool_calls` with object `arguments`), and messages with `role: "tool"`, `tool_name`, `tool_calls` and no `content` (#63).
 - **Remote access (beta)**: `mullama serve --lan` (all interfaces + mDNS/DNS-SD `_localllm._tcp`) and `--tailscale` (Tailscale IPs + loopback), combinable, with optional `--tailscale-https` (`tailscale serve --https=443`, only if 443 is free, removed again on exit). Both require a bearer token, generated once and persisted (0600) in `<data dir>/remote/token`. A startup banner shows the URLs and a pairing QR code/link (`localllm://pair?v=1&...`, the shared pairing spec v1). New `mullama remote token [--regenerate]` and `mullama remote pair [--json]` commands. Library: `mullama::daemon::remote`.
 
 ### Changed
