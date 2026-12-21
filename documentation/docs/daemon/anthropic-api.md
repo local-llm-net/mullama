@@ -279,6 +279,8 @@ Send the result back as a `tool_result` block in the next user message. Its `con
 
 **Not supported on the tool path:** `cache_control` (accepted and ignored), thinking blocks, images inside `tool_result`, server tools (only client tools with an `input_schema`), and `disable_parallel_tool_use` (accepted and ignored). `output_tokens` in the streamed `message_delta` is reported as `0` (the input count is in `message_start`). A `tool_result` with `is_error: true` reaches the model prefixed with `Error:`.
 
+On the tool path, a `max_tokens` above the server limit (`--max-tokens-limit`, 4096 by default) is capped to that limit. A non-streaming reply cut off by the limit has `stop_reason: "max_tokens"`; in streaming it is reported as `end_turn`.
+
 An end-to-end check with the `anthropic` Python SDK is in `tests/scripts/anthropic_tool_roundtrip.py` (run by the ignored test `anthropic_sdk_tool_roundtrip`).
 
 ---

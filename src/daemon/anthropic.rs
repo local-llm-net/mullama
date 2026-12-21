@@ -846,12 +846,19 @@ fn chat_message(role: &str, content: String) -> ChatMessage {
     }
 }
 
-/// The chat-completion request the tool path hands to the daemon
-fn to_chat_params(request: &MessagesRequest, stream: bool) -> ChatCompletionParams {
+/// The chat-completion request the tool path hands to the daemon.
+/// `max_tokens` is capped at the server limit: the chat path rejects larger
+/// values, while Anthropic clients (Claude Code sends 32000 or more) expect
+/// generation to stop with `stop_reason: "max_tokens"`.
+fn to_chat_params(
+    request: &MessagesRequest,
+    stream: bool,
+    max_tokens_limit: u32,
+) -> ChatCompletionParams {
     ChatCompletionParams {
         model: request.model.clone(),
         messages: convert_tool_messages(request),
-        max_tokens: request.max_tokens,
+        max_tokens: request.max_tokens.min(max_tokens_limit),
         temperature: request.temperature,
         top_p: request.top_p,
         top_k: request.top_k,
@@ -883,21 +890,23 @@ fn arguments_to_input(arguments: &str) -> serde_json::Value {
     }
 }
 
-/// `stop_reason` for an OpenAI `finish_reason`
-fn stop_reason(finish_reason: Option<&str>, has_tool_calls: bool) -> String {
+fn stop_reason(truncated: bool, has_tool_calls: bool) -> String {
     if has_tool_calls {
-        return "tool_use".to_string();
-    }
-    match finish_reason {
-        Some("length") => "max_tokens",
-        _ => "end_turn",
+        "tool_use"
+    } else if truncated {
+        "max_tokens"
+    } else {
+        "end_turn"
     }
     .to_string()
 }
 
-/// Build the Anthropic response from the daemon's chat completion
+/// Build the Anthropic response from the daemon's chat completion.
+/// `max_tokens` is the limit the generation ran with: the tool parser only
+/// reports `stop` or `tool_calls`, so truncation is detected from the count.
 fn to_messages_response(
     resp: super::protocol::ChatCompletionResponse,
+    max_tokens: u32,
 ) -> Result<MessagesResponse, ApiError> {
     let choice = resp
         .choices
@@ -924,7 +933,10 @@ fn to_messages_response(
         role: "assistant".to_string(),
         content,
         model: resp.model,
-        stop_reason: Some(stop_reason(choice.finish_reason.as_deref(), has_calls)),
+        stop_reason: Some(stop_reason(
+            resp.usage.completion_tokens >= max_tokens,
+            has_calls,
+        )),
         stop_sequence: None,
         usage: AnthropicUsage {
             input_tokens: resp.usage.prompt_tokens,
@@ -955,11 +967,14 @@ async fn handle_tool_messages(
     daemon: Arc<Daemon>,
     request: MessagesRequest,
 ) -> Result<MessagesResponse, ApiError> {
-    match daemon
-        .handle_chat_completion(to_chat_params(&request, false))
-        .await
-    {
-        DaemonResponse::ChatCompletion(resp) => to_messages_response(resp),
+    let params = to_chat_params(
+        &request,
+        false,
+        daemon.config.resources.max_tokens_per_request,
+    );
+    let max_tokens = params.max_tokens;
+    match daemon.handle_chat_completion(params).await {
+        DaemonResponse::ChatCompletion(resp) => to_messages_response(resp, max_tokens),
         DaemonResponse::Error { code, message, .. } => Err(ApiError::from_daemon(&code, message)),
         _ => Err(ApiError::generation_failed(
             "unexpected daemon response".to_string(),
@@ -1050,7 +1065,9 @@ fn tool_stream_events(chunks: Vec<StreamChunk>) -> Vec<(&'static str, StreamEven
         "message_delta",
         StreamEvent::MessageDelta {
             delta: MessageDeltaData {
-                stop_reason: Some(stop_reason(None, has_calls)),
+                // The streaming chat path does not return the completion
+                // count, so a truncated reply is reported as `end_turn` here
+                stop_reason: Some(stop_reason(false, has_calls)),
                 stop_sequence: None,
             },
             // The tool path does not report a completion-token count per chunk
@@ -1067,7 +1084,11 @@ async fn handle_tool_messages_streaming(
     request: MessagesRequest,
 ) -> Result<Sse<impl Stream<Item = Result<Event, std::convert::Infallible>>>, ApiError> {
     let (mut rx, prompt_tokens, _request_id, model_alias) = daemon
-        .handle_chat_completion_streaming(to_chat_params(&request, true))
+        .handle_chat_completion_streaming(to_chat_params(
+            &request,
+            true,
+            daemon.config.resources.max_tokens_per_request,
+        ))
         .await
         .map_err(|resp| match resp {
             DaemonResponse::Error { code, message, .. } => ApiError::from_daemon(&code, message),
@@ -1226,7 +1247,7 @@ mod tests {
             "tool_choice": {"type": "tool", "name": "get_weather", "disable_parallel_tool_use": true}
         }));
         assert!(wants_tools(&r));
-        let p = to_chat_params(&r, false);
+        let p = to_chat_params(&r, false, 4096);
         let tools = p.tools.unwrap();
         assert_eq!(tools[0].tool_type, "function");
         assert_eq!(tools[0].function.name, "get_weather");
@@ -1335,7 +1356,7 @@ mod tests {
     }
 
     fn convert(c: ChatCompletionResponse) -> MessagesResponse {
-        to_messages_response(c).ok().expect("reply converts")
+        to_messages_response(c, 16).ok().expect("reply converts")
     }
 
     fn call(id: &str, name: &str, args: &str) -> ToolCall {
@@ -1378,8 +1399,27 @@ mod tests {
             v["content"][0],
             serde_json::json!({"type": "text", "text": "hi"})
         );
-        let v = serde_json::to_value(convert(completion("hi", vec![], "length"))).unwrap();
-        assert_eq!(v["stop_reason"], "max_tokens");
+        // The tool parser reports "stop" even when the reply was cut off;
+        // completion_tokens (7) reaching the limit is what marks it.
+        let cut = to_messages_response(completion("hi", vec![], "stop"), 7)
+            .ok()
+            .unwrap();
+        assert_eq!(cut.stop_reason.as_deref(), Some("max_tokens"));
+        let calls = vec![call("call_1", "f", "{}")];
+        let with_call = to_messages_response(completion("", calls, "tool_calls"), 7)
+            .ok()
+            .unwrap();
+        assert_eq!(with_call.stop_reason.as_deref(), Some("tool_use"));
+    }
+
+    #[test]
+    fn max_tokens_is_capped_at_the_server_limit() {
+        let r = parse(serde_json::json!({
+            "max_tokens": 32000, "messages": [{"role": "user", "content": "hi"}],
+            "tools": [{"name": "f", "input_schema": {"type": "object"}}]
+        }));
+        assert_eq!(to_chat_params(&r, false, 4096).max_tokens, 4096);
+        assert_eq!(to_chat_params(&r, true, 64000).max_tokens, 32000);
     }
 
     #[test]
