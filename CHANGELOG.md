@@ -12,6 +12,7 @@
 - `format-conversion` builds against **FFmpeg 6 to 9** (Ubuntu 24.04: 6.1, Ubuntu 26.04: 8.0, current Homebrew: 9.1) instead of only FFmpeg 6 and older. It now uses `ffmpeg-sys-next` 9.1 from crates.io, which detects the installed FFmpeg version, instead of a vendored copy of 6.1.
 
 ### Fixed
+- `/v1/chat/completions` and `/v1/completions`: requests without a token limit are no longer cut off at 512 tokens; they run until the model stops or the context window is full, capped by `--max-tokens-limit`. `max_completion_tokens` is honoured (and wins over `max_tokens`), and `stop` can be a single string. A limit larger than the room left in the context window is reduced to fit instead of failing the request (#58).
 - `response_format: {"type": "json_schema"}` on `/v1/chat/completions` failed for every schema with "Failed to create grammar sampler": the hand-written converter produced rule names llama.cpp rejects. JSON schemas are now converted by llama.cpp's own converter (`common/json-schema-to-grammar`), and `json_object` allows any JSON object instead of only `{}`. New `Grammar::from_gbnf_text`, `Grammar::from_json_schema`, `grammar::validate_gbnf` and `structured_output::json_schema_to_gbnf`.
 - HTTP API key check: a key that differed from the configured one only by a multiple of 256 extra trailing bytes was accepted (the length difference was truncated to a byte). An empty configured key (e.g. `MULLAMA_API_KEY=""`) no longer matches an empty `Bearer` header. The `Bearer` scheme is now case-insensitive.
 
