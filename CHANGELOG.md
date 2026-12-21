@@ -12,6 +12,7 @@
 - `format-conversion` builds against **FFmpeg 6 to 9** (Ubuntu 24.04: 6.1, Ubuntu 26.04: 8.0, current Homebrew: 9.1) instead of only FFmpeg 6 and older. It now uses `ffmpeg-sys-next` 9.1 from crates.io, which detects the installed FFmpeg version, instead of a vendored copy of 6.1.
 
 ### Fixed
+- Ollama routes (`/api/generate`, `/api/chat`, `/api/show`, `/api/copy`, `/api/delete`, `/api/embeddings`) accept a JSON body whatever its `Content-Type` (e.g. `curl -d`), as Ollama does, instead of answering 415 (#96).
 - HTTP API key check: a key that differed from the configured one only by a multiple of 256 extra trailing bytes was accepted (the length difference was truncated to a byte). An empty configured key (e.g. `MULLAMA_API_KEY=""`) no longer matches an empty `Bearer` header. The `Bearer` scheme is now case-insensitive.
 
 ## [0.5.1] - 2026-12-03
