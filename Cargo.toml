@@ -152,7 +152,7 @@ base64 = { version = "0.22", optional = true }
 # Remote access (daemon): pairing QR codes, mDNS/DNS-SD advertising and
 # network interface discovery for `mullama serve --lan/--tailscale`.
 qrcode = { version = "0.14", default-features = false, optional = true }
-mdns-sd = { version = "0.22", default-features = false, optional = true }
+mdns-sd = { version = "0.23", default-features = false, optional = true }
 if-addrs = { version = "0.15", optional = true }
 
 # Embedded Web UI
