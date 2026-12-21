@@ -230,7 +230,15 @@ cargo test --features full           # what CI runs on Linux; needs the Linux pa
 ```
 
 Tests that need a model read `MULLAMA_TEST_MODEL` (the path to a small GGUF file) and skip when it
-isn't set. `cargo test --all-features` does not work: it turns on every GPU backend at once, each
+isn't set. `scripts/fetch-test-model.sh` downloads SmolLM2-135M-Instruct (Q4_0, about 92 MB) to
+`test-models/`, checks its sha256 and prints its path, so for the tests that start a real server:
+
+```bash
+export MULLAMA_TEST_MODEL="$(scripts/fetch-test-model.sh)"
+cargo test --features daemon --test structured_output_server_tests
+```
+
+`cargo test --all-features` does not work: it turns on every GPU backend at once, each
 needing its own toolkit.
 
 ## Troubleshooting

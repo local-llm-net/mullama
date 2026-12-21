@@ -93,3 +93,4 @@ coverage/
 
 # MkDocs build output
 documentation/site/
+/test-models/
