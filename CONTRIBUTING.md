@@ -397,6 +397,12 @@ Brief description of what this PR does.
 3. **Testing**: Comprehensive test coverage
 4. **Documentation**: Appropriate documentation updates
 
+## 🏷️ Releasing
+
+1. Move the `## [Unreleased]` entries in [CHANGELOG.md](CHANGELOG.md) under a new `## [X.Y.Z] - YYYY-MM-DD` heading, and bump the version in every file the Release workflow's `prepare` job checks (`Cargo.toml`, the binding manifests, `pyproject.toml`, `package.json`).
+2. Tag the release commit `vX.Y.Z` and push the tag (`git tag vX.Y.Z && git push origin vX.Y.Z`).
+3. The Release workflow builds everything, publishes to crates.io, PyPI, npm and GHCR, and creates the GitHub Release with that changelog section as its notes. If the section is missing, `prepare` fails and nothing is built or published.
+
 ## 🏗️ Architecture Guidelines
 
 ### Module Organization
