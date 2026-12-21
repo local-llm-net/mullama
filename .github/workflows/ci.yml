@@ -127,8 +127,20 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install ffmpeg pkgconf
 
+      # ffmpeg-sys-next's build script bakes the FFmpeg library directory into
+      # its cached output (on Homebrew a versioned Cellar path such as
+      # /opt/homebrew/Cellar/ffmpeg/9.1/lib). Key the Rust cache on the
+      # installed version and link path, so a new FFmpeg release or Homebrew
+      # revision (9.1 -> 9.1_1) rebuilds it instead of linking against a
+      # directory that no longer exists.
       - name: FFmpeg version
-        run: pkg-config --modversion libavcodec libavformat libavutil libswscale
+        id: ffmpeg
+        shell: bash
+        run: |
+          pkg-config --modversion libavcodec libavformat libavutil libswscale
+          pkg-config --libs-only-L libavutil
+          key=$( { pkg-config --modversion libavcodec libavformat libavutil libswscale; pkg-config --libs-only-L libavutil; } | shasum -a 256 | cut -c1-16)
+          echo "cache-key=$key" >> "$GITHUB_OUTPUT"
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -136,7 +148,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.os }}
+          key: ${{ matrix.os }}-ffmpeg-${{ steps.ffmpeg.outputs.cache-key }}
 
       - name: cargo clippy
         if: matrix.clippy
