@@ -42,12 +42,38 @@ pub struct OllamaChatRequest {
     pub stream: Option<bool>,
     #[serde(default)]
     pub options: Option<OllamaOptions>,
+    /// `"json"` for any JSON object, or a JSON schema the reply must match.
+    #[serde(default)]
+    pub format: Option<serde_json::Value>,
+    /// Tools the model may call (same shape as OpenAI's `tools`).
+    #[serde(default)]
+    pub tools: Option<Vec<crate::daemon::protocol::Tool>>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct OllamaChatMessage {
     pub role: String,
+    /// Optional on input: an assistant message with `tool_calls` may have none.
+    #[serde(default)]
     pub content: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_calls: Option<Vec<OllamaToolCall>>,
+    /// Name of the tool a `role: "tool"` message answers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_name: Option<String>,
+}
+
+/// A tool call in Ollama's shape: `arguments` is a JSON object, not a string.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct OllamaToolCall {
+    pub function: OllamaFunctionCall,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct OllamaFunctionCall {
+    pub name: String,
+    #[serde(default)]
+    pub arguments: serde_json::Value,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -444,6 +470,22 @@ async fn ollama_chat(
         }
     };
 
+    // `tools` and `format` go through the same path as the OpenAI route:
+    // the model's own chat template (which describes the tools), a grammar
+    // for `format`, and llama.cpp's per-model tool-call parser.
+    let has_tools = req.tools.as_ref().is_some_and(|t| !t.is_empty());
+    let response_format = match ollama_format_to_response_format(req.format.as_ref()) {
+        Ok(f) => f,
+        Err(msg) => {
+            let resp = serde_json::json!({ "error": msg });
+            return (axum::http::StatusCode::BAD_REQUEST, Json(resp)).into_response();
+        }
+    };
+    if has_tools || response_format.is_some() {
+        return ollama_chat_structured(daemon, req, response_format, max_tokens, should_stream)
+            .await;
+    }
+
     let sampler_params = options_to_sampler_params(&req.options);
     let stop_sequences = loaded.config.stop_sequences.clone();
 
@@ -512,6 +554,8 @@ async fn ollama_chat(
                                 message: Some(OllamaChatMessage {
                                     role: "assistant".to_string(),
                                     content: chunk.delta,
+                                    tool_calls: None,
+                                    tool_name: None,
                                 }),
                                 done: false,
                                 total_duration: None,
@@ -535,6 +579,8 @@ async fn ollama_chat(
                                 message: Some(OllamaChatMessage {
                                     role: "assistant".to_string(),
                                     content: String::new(),
+                                    tool_calls: None,
+                                    tool_name: None,
                                 }),
                                 done: true,
                                 total_duration: None,
@@ -602,6 +648,8 @@ async fn ollama_chat(
                 message: Some(OllamaChatMessage {
                     role: "assistant".to_string(),
                     content: text,
+                    tool_calls: None,
+                    tool_name: None,
                 }),
                 done: true,
                 total_duration: Some(elapsed.as_nanos() as u64),
@@ -616,6 +664,180 @@ async fn ollama_chat(
     };
 
     Json(result).into_response()
+}
+
+/// Ollama's `format`: `"json"` (any JSON object) or a JSON schema.
+fn ollama_format_to_response_format(
+    format: Option<&serde_json::Value>,
+) -> Result<Option<crate::daemon::protocol::ResponseFormat>, String> {
+    use crate::daemon::protocol::{JsonSchemaSpec, ResponseFormat};
+    match format {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(serde_json::Value::String(s)) if s.is_empty() => Ok(None),
+        Some(serde_json::Value::String(s)) if s == "json" => Ok(Some(ResponseFormat::JsonObject)),
+        Some(schema @ serde_json::Value::Object(_)) => Ok(Some(ResponseFormat::JsonSchema {
+            json_schema: JsonSchemaSpec {
+                name: "format".to_string(),
+                schema: schema.clone(),
+                strict: true,
+            },
+        })),
+        Some(other) => Err(format!(
+            "invalid format {}: expected \"json\" or a JSON schema object",
+            other
+        )),
+    }
+}
+
+/// Ollama chat messages to OpenAI-style messages for the chat pipeline.
+fn ollama_messages_to_chat(
+    messages: Vec<OllamaChatMessage>,
+) -> Vec<crate::daemon::protocol::ChatMessage> {
+    use crate::daemon::protocol::{ChatMessage, FunctionCall, MessageContent, ToolCall};
+    messages
+        .into_iter()
+        .map(|m| ChatMessage {
+            role: m.role,
+            content: MessageContent::Text(m.content),
+            name: m.tool_name,
+            tool_calls: m.tool_calls.map(|calls| {
+                calls
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, c)| ToolCall {
+                        id: format!("call_{}", i),
+                        call_type: "function".to_string(),
+                        function: FunctionCall {
+                            name: c.function.name,
+                            arguments: match c.function.arguments {
+                                serde_json::Value::String(s) => s,
+                                serde_json::Value::Null => "{}".to_string(),
+                                v => v.to_string(),
+                            },
+                        },
+                    })
+                    .collect()
+            }),
+            tool_call_id: None,
+        })
+        .collect()
+}
+
+/// OpenAI-style tool calls to Ollama's shape (`arguments` as an object).
+fn chat_tool_calls_to_ollama(
+    calls: Option<Vec<crate::daemon::protocol::ToolCall>>,
+) -> Option<Vec<OllamaToolCall>> {
+    let calls: Vec<OllamaToolCall> = calls?
+        .into_iter()
+        .map(|c| OllamaToolCall {
+            function: OllamaFunctionCall {
+                arguments: serde_json::from_str(&c.function.arguments)
+                    .unwrap_or(serde_json::Value::String(c.function.arguments)),
+                name: c.function.name,
+            },
+        })
+        .collect();
+    (!calls.is_empty()).then_some(calls)
+}
+
+/// `/api/chat` with `tools` and/or `format`. The reply is generated in full
+/// (tool calls can only be parsed from the complete text); with streaming on,
+/// it is sent as one message chunk followed by the final `done` chunk.
+async fn ollama_chat_structured(
+    daemon: AppState,
+    req: OllamaChatRequest,
+    response_format: Option<crate::daemon::protocol::ResponseFormat>,
+    max_tokens: u32,
+    should_stream: bool,
+) -> Response {
+    let opts = req.options.as_ref();
+    let params = crate::daemon::protocol::ChatCompletionParams {
+        model: Some(req.model.clone()),
+        messages: ollama_messages_to_chat(req.messages),
+        max_tokens,
+        temperature: opts.and_then(|o| o.temperature),
+        top_p: opts.and_then(|o| o.top_p),
+        top_k: opts.and_then(|o| o.top_k),
+        frequency_penalty: None,
+        presence_penalty: None,
+        stream: false,
+        stop: Vec::new(),
+        response_format,
+        tools: req.tools,
+        tool_choice: None,
+        thinking: None,
+        session: None,
+        session_keep_turns: None,
+    };
+
+    let start = std::time::Instant::now();
+    let resp = match daemon.handle_chat_completion(params).await {
+        crate::daemon::protocol::Response::ChatCompletion(resp) => resp,
+        crate::daemon::protocol::Response::Error { message, .. } => {
+            let resp = serde_json::json!({ "error": message });
+            return (axum::http::StatusCode::INTERNAL_SERVER_ERROR, Json(resp)).into_response();
+        }
+        _ => {
+            let resp = serde_json::json!({ "error": "unexpected response" });
+            return (axum::http::StatusCode::INTERNAL_SERVER_ERROR, Json(resp)).into_response();
+        }
+    };
+    let elapsed = start.elapsed();
+
+    let Some(choice) = resp.choices.into_iter().next() else {
+        let resp = serde_json::json!({ "error": "no reply generated" });
+        return (axum::http::StatusCode::INTERNAL_SERVER_ERROR, Json(resp)).into_response();
+    };
+    let message = OllamaChatMessage {
+        role: "assistant".to_string(),
+        content: choice.message.content.text(),
+        tool_calls: chat_tool_calls_to_ollama(choice.message.tool_calls),
+        tool_name: None,
+    };
+
+    if !should_stream {
+        return Json(OllamaChatResponse {
+            model: req.model,
+            message: Some(message),
+            done: true,
+            total_duration: Some(elapsed.as_nanos() as u64),
+            prompt_eval_count: Some(resp.usage.prompt_tokens),
+            eval_count: Some(resp.usage.completion_tokens),
+        })
+        .into_response();
+    }
+
+    let chunk = OllamaChatResponse {
+        model: req.model.clone(),
+        message: Some(message),
+        done: false,
+        total_duration: None,
+        prompt_eval_count: None,
+        eval_count: None,
+    };
+    let last = OllamaChatResponse {
+        model: req.model,
+        message: Some(OllamaChatMessage {
+            role: "assistant".to_string(),
+            content: String::new(),
+            tool_calls: None,
+            tool_name: None,
+        }),
+        done: true,
+        total_duration: Some(elapsed.as_nanos() as u64),
+        prompt_eval_count: Some(resp.usage.prompt_tokens),
+        eval_count: Some(resp.usage.completion_tokens),
+    };
+    let body = format!(
+        "{}\n{}\n",
+        serde_json::to_string(&chunk).unwrap_or_default(),
+        serde_json::to_string(&last).unwrap_or_default()
+    );
+    Response::builder()
+        .header("content-type", "application/x-ndjson")
+        .body(Body::from(body))
+        .unwrap()
+        .into_response()
 }
 
 async fn ollama_tags(State(daemon): State<AppState>) -> impl IntoResponse {
@@ -839,6 +1061,81 @@ mod tests {
                 (status, String::from_utf8_lossy(&bytes).into_owned())
             }
         }
+    }
+
+    #[test]
+    fn format_maps_to_response_format() {
+        use crate::daemon::protocol::ResponseFormat;
+        assert!(ollama_format_to_response_format(None).unwrap().is_none());
+        assert!(
+            ollama_format_to_response_format(Some(&serde_json::json!("")))
+                .unwrap()
+                .is_none()
+        );
+        assert!(matches!(
+            ollama_format_to_response_format(Some(&serde_json::json!("json"))).unwrap(),
+            Some(ResponseFormat::JsonObject)
+        ));
+        let schema = serde_json::json!({"type": "object", "properties": {"a": {"type": "string"}}});
+        match ollama_format_to_response_format(Some(&schema)).unwrap() {
+            Some(ResponseFormat::JsonSchema { json_schema }) => {
+                assert_eq!(json_schema.schema, schema)
+            }
+            other => panic!("unexpected {:?}", other),
+        }
+        assert!(ollama_format_to_response_format(Some(&serde_json::json!("xml"))).is_err());
+        assert!(ollama_format_to_response_format(Some(&serde_json::json!(3))).is_err());
+    }
+
+    #[test]
+    fn chat_request_accepts_tools_and_tool_messages() {
+        let req: OllamaChatRequest = serde_json::from_value(serde_json::json!({
+            "model": "m",
+            "messages": [
+                {"role": "user", "content": "weather in Paris?"},
+                {"role": "assistant", "tool_calls": [
+                    {"function": {"name": "get_weather", "arguments": {"city": "Paris"}}}
+                ]},
+                {"role": "tool", "content": "18C", "tool_name": "get_weather"}
+            ],
+            "tools": [{"type": "function", "function": {
+                "name": "get_weather",
+                "description": "Weather for a city",
+                "parameters": {"type": "object", "properties": {"city": {"type": "string"}}}
+            }}],
+            "format": "json"
+        }))
+        .unwrap();
+        assert_eq!(req.tools.as_ref().unwrap().len(), 1);
+        let msgs = ollama_messages_to_chat(req.messages);
+        assert_eq!(msgs[1].content.text(), "");
+        let call = &msgs[1].tool_calls.as_ref().unwrap()[0];
+        assert_eq!(call.function.name, "get_weather");
+        let args: serde_json::Value = serde_json::from_str(&call.function.arguments).unwrap();
+        assert_eq!(args, serde_json::json!({"city": "Paris"}));
+        assert_eq!(msgs[2].role, "tool");
+        assert_eq!(msgs[2].name.as_deref(), Some("get_weather"));
+    }
+
+    #[test]
+    fn tool_calls_go_back_with_object_arguments() {
+        use crate::daemon::protocol::{FunctionCall, ToolCall};
+        let calls = chat_tool_calls_to_ollama(Some(vec![ToolCall {
+            id: "call_1".to_string(),
+            call_type: "function".to_string(),
+            function: FunctionCall {
+                name: "get_weather".to_string(),
+                arguments: r#"{"city":"Paris"}"#.to_string(),
+            },
+        }]))
+        .unwrap();
+        let v = serde_json::to_value(&calls).unwrap();
+        assert_eq!(
+            v,
+            serde_json::json!([{"function": {"name": "get_weather", "arguments": {"city": "Paris"}}}])
+        );
+        assert!(chat_tool_calls_to_ollama(Some(Vec::new())).is_none());
+        assert!(chat_tool_calls_to_ollama(None).is_none());
     }
 
     #[tokio::test]

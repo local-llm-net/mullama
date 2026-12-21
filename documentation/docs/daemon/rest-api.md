@@ -366,6 +366,10 @@ POST /api/chat
 | `max_tokens` | integer | No | 512 | Maximum tokens |
 | `temperature` | float | No | 0.7 | Sampling temperature |
 | `stream` | boolean | No | false | Enable streaming |
+| `format` | string/object | No | -- | `"json"` for any JSON object, or a JSON schema the reply must match (grammar-constrained) |
+| `tools` | array | No | -- | Tools the model may call, same shape as OpenAI's `tools` |
+
+With `tools`, the model's own chat template describes the tools and the reply is parsed with llama.cpp's per-model tool-call parsers. Calls come back as `message.tool_calls`, in Ollama's shape: `[{"function": {"name": "...", "arguments": {...}}}]`, with `arguments` as an object. Send results back as `{"role": "tool", "content": "...", "tool_name": "..."}` messages; an assistant message may carry `tool_calls` and no `content`. Requests with `tools` or `format` are generated in full before anything is sent: with `"stream": true` the reply arrives as one message chunk followed by the `done` chunk. `images` on messages are not supported on this route yet.
 
 **Example:**
 
