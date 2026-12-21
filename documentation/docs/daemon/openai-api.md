@@ -485,7 +485,7 @@ for line in response.iter_lines():
 |-----------|--------|-------|
 | `tools` / `functions` | Partial | Depends on model and Modelfile config |
 | `tool_choice` | Partial | Basic support |
-| `response_format` | Partial | `json_object` mode via system prompt |
+| `response_format` | Yes | `json_object` and `json_schema`, enforced with a grammar built by llama.cpp's JSON-schema converter |
 | `logprobs` | No | Not implemented |
 | `top_logprobs` | No | Not implemented |
 | `logit_bias` | No | Not implemented |
@@ -600,7 +600,7 @@ curl http://localhost:8080/v1/chat/completions \
 | **Billing** | Pay per token | Free (local inference) |
 | **logprobs** | Supported | Not implemented |
 | **logit_bias** | Supported | Not implemented |
-| **response_format** | Full JSON mode | Partial (via system prompt) |
+| **response_format** | Full JSON mode | `json_object` and `json_schema` (grammar-constrained) |
 | **Tool calling** | Full support | Model-dependent |
 | **Vision** | GPT-4V | Requires vision model (LLaVA, etc.) |
 | **Embeddings** | Multiple models | Single loaded model |

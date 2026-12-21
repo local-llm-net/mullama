@@ -15,6 +15,9 @@ pub struct Grammar {
     rules: HashMap<String, GrammarRule>,
     root_rule: String,
     compiled: Option<CompiledGrammar>,
+    /// GBNF text used as-is (see [`Grammar::from_gbnf_text`]). When set,
+    /// `rules` is empty and [`Grammar::to_gbnf`] returns this text.
+    raw_gbnf: Option<String>,
 }
 
 /// A single grammar rule
@@ -84,7 +87,30 @@ impl Grammar {
             rules: HashMap::new(),
             root_rule: "root".to_string(),
             compiled: None,
+            raw_gbnf: None,
         }
+    }
+
+    /// Create a grammar that keeps GBNF text exactly as given.
+    ///
+    /// [`Grammar::from_gbnf`] parses the text into rules and writes it back
+    /// out, which only works for simple grammars. This constructor instead
+    /// checks the text with llama.cpp's own GBNF parser and passes it to
+    /// llama.cpp unchanged, so any grammar llama.cpp accepts works here. The
+    /// root rule must be called `root`. [`Grammar::get_rule`] and
+    /// [`Grammar::rule_names`] see no rules for such a grammar.
+    pub fn from_gbnf_text(gbnf: &str) -> Result<Self, MullamaError> {
+        validate_gbnf(gbnf)?;
+        let mut grammar = Self::new();
+        grammar.raw_gbnf = Some(gbnf.to_string());
+        Ok(grammar)
+    }
+
+    /// Create a grammar that constrains output to JSON matching `schema`,
+    /// using llama.cpp's JSON-schema converter (the one llama-server uses).
+    pub fn from_json_schema(schema: &serde_json::Value) -> Result<Self, MullamaError> {
+        let gbnf = crate::structured_output::json_schema_to_gbnf(schema)?;
+        Self::from_gbnf_text(&gbnf)
     }
 
     /// Create a grammar from GBNF (Grammar Backus-Naur Form) string
@@ -114,6 +140,10 @@ impl Grammar {
 
     /// Add a rule to the grammar
     pub fn add_rule(&mut self, name: String, rule: GrammarRule) {
+        if let Some(raw) = self.raw_gbnf.take() {
+            // Switch to rule-based form, keeping the rules we can parse.
+            let _ = self.parse_gbnf(&raw);
+        }
         self.rules.insert(name, rule);
         self.compiled = None; // Invalidate compilation
     }
@@ -143,6 +173,10 @@ impl Grammar {
 
     /// Validate the grammar
     pub fn validate(&self) -> Result<(), MullamaError> {
+        if let Some(raw) = &self.raw_gbnf {
+            return validate_gbnf(raw);
+        }
+
         // Check that root rule exists
         if !self.rules.contains_key(&self.root_rule) {
             return Err(MullamaError::GrammarError(format!(
@@ -196,6 +230,10 @@ impl Grammar {
 
     /// Convert grammar to GBNF string format
     pub fn to_gbnf(&self) -> String {
+        if let Some(raw) = &self.raw_gbnf {
+            return raw.clone();
+        }
+
         let mut result = String::new();
 
         // Start with root rule
@@ -681,20 +719,10 @@ impl Drop for GrammarSampler {
 pub mod presets {
     use super::*;
 
-    /// JSON grammar
+    /// JSON grammar: any JSON object (the shape OpenAI's
+    /// `response_format: {"type": "json_object"}` asks for).
     pub fn json() -> Result<Grammar, MullamaError> {
-        Grammar::from_gbnf(
-            r#"
-            root ::= object
-            value ::= object | array | string | number | boolean | null
-            object ::= "{" "}"
-            array ::= "[" "]"
-            string ::= "\"" "\""
-            number ::= [0-9]
-            boolean ::= "true" | "false"
-            null ::= "null"
-        "#,
-        )
+        Grammar::from_json_schema(&serde_json::json!({"type": "object"}))
     }
 
     /// XML grammar
@@ -760,6 +788,24 @@ pub mod presets {
     }
 }
 
+/// Check GBNF text with llama.cpp's grammar parser (no model needed).
+///
+/// Returns an error if llama.cpp would refuse the grammar, for example a
+/// syntax error, an undefined rule, left recursion or a missing `root` rule.
+/// llama.cpp logs the parser's message. Grammars with token literals
+/// (`<...>`) need a vocabulary and are reported as invalid here.
+pub fn validate_gbnf(gbnf: &str) -> Result<(), MullamaError> {
+    let c_grammar = CString::new(gbnf)
+        .map_err(|_| MullamaError::GrammarError("Grammar contains a NUL byte".to_string()))?;
+    if unsafe { sys::mullama_gbnf_is_valid(c_grammar.as_ptr()) } == 1 {
+        Ok(())
+    } else {
+        Err(MullamaError::GrammarError(
+            "llama.cpp could not parse the grammar".to_string(),
+        ))
+    }
+}
+
 /// Escape `s` for an ECMAScript (std::regex) pattern.
 fn ecma_regex_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len() * 2);
@@ -802,6 +848,29 @@ mod tests {
     fn test_json_preset() {
         let grammar = presets::json().unwrap();
         grammar.validate().unwrap();
+        // Accepts real objects, not only `{}`.
+        assert!(grammar.to_gbnf().contains("root ::="));
+        validate_gbnf(&grammar.to_gbnf()).unwrap();
+    }
+
+    #[test]
+    fn test_validate_gbnf_uses_llama_cpp_parser() {
+        validate_gbnf("root ::= \"a\" b\nb ::= [0-9]+\n").unwrap();
+        // Underscores are not allowed in llama.cpp rule names.
+        assert!(validate_gbnf("root ::= obj_1\nobj_1 ::= \"{}\"\n").is_err());
+        // Undefined rule.
+        assert!(validate_gbnf("root ::= missing\n").is_err());
+        // No root rule.
+        assert!(validate_gbnf("other ::= \"x\"\n").is_err());
+    }
+
+    #[test]
+    fn test_from_gbnf_text_keeps_text() {
+        let text = "root ::= item (\",\" item)*\nitem ::= [^\"\\\\|]{1,3}\n";
+        let grammar = Grammar::from_gbnf_text(text).unwrap();
+        assert_eq!(grammar.to_gbnf(), text);
+        grammar.validate().unwrap();
+        assert!(Grammar::from_gbnf_text("root ::= (\n").is_err());
     }
 
     #[test]
