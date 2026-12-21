@@ -9,6 +9,7 @@
 #include "chat.h"
 #include "common.h"
 #include "json.h"
+#include "json-schema-to-grammar.h"
 #include "llama.h"
 
 #include <cstdlib>
@@ -146,6 +147,37 @@ char * mullama_chat_session_finish(mullama_chat_session * s, const char * text, 
 
 void mullama_chat_session_free(mullama_chat_session * s) {
     delete s;
+}
+
+// Convert a JSON schema (as JSON text) to a GBNF grammar with llama.cpp's own
+// converter, the one llama-server uses for `response_format` and `json_schema`.
+// Returns a malloc'd string (free with mullama_chat_string_free) or NULL + *error_out.
+char * mullama_json_schema_to_grammar(const char * schema_json, char ** error_out) {
+    try {
+        auto schema = common_json::parse(schema_json);
+        return dup_string(json_schema_to_grammar(schema, /* force_gbnf = */ true));
+    } catch (const std::exception & e) {
+        set_error(error_out, e.what());
+    } catch (...) {
+        set_error(error_out, "unknown error converting the JSON schema");
+    }
+    return nullptr;
+}
+
+// Parse a GBNF grammar with llama.cpp's grammar parser, without a model.
+// Returns 1 if it parses and has a `root` rule, 0 otherwise. Grammars that
+// use token literals (<...>) need a vocabulary and are reported as invalid.
+int mullama_gbnf_is_valid(const char * grammar) {
+    try {
+        llama_sampler * s = llama_sampler_init_grammar(nullptr, grammar, "root");
+        if (!s) {
+            return 0;
+        }
+        llama_sampler_free(s);
+        return 1;
+    } catch (...) {
+        return 0;
+    }
 }
 
 void mullama_chat_string_free(char * s) {
