@@ -4,8 +4,9 @@
 //! (newline-delimited JSON) instead of SSE, matching Ollama's API format.
 
 use axum::{
-    body::Body,
-    extract::{Json, State},
+    async_trait,
+    body::{Body, Bytes},
+    extract::{FromRequest, Json, Request, State},
     response::{IntoResponse, Response},
     routing::{delete, get, post},
     Router,
@@ -167,6 +168,38 @@ pub struct OllamaVersionResponse {
 }
 
 // ============================================================================
+// Request body extractor
+// ============================================================================
+
+/// JSON request body, read whatever the `Content-Type` header says.
+///
+/// Ollama parses the body as JSON without looking at `Content-Type`, and
+/// clients rely on that: `curl -d '{...}'` sends
+/// `application/x-www-form-urlencoded`, and some SDKs send no header at all.
+/// axum's `Json` extractor refuses both with 415, so the Ollama routes use
+/// this instead. Invalid JSON gets a 400 with Ollama's `{"error": ...}` body.
+pub struct OllamaJson<T>(pub T);
+
+#[async_trait]
+impl<T, S> FromRequest<S> for OllamaJson<T>
+where
+    T: serde::de::DeserializeOwned,
+    S: Send + Sync,
+{
+    type Rejection = Response;
+
+    async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
+        let bytes = Bytes::from_request(req, state)
+            .await
+            .map_err(IntoResponse::into_response)?;
+        serde_json::from_slice(&bytes).map(OllamaJson).map_err(|e| {
+            let resp = serde_json::json!({ "error": format!("invalid request body: {}", e) });
+            (axum::http::StatusCode::BAD_REQUEST, Json(resp)).into_response()
+        })
+    }
+}
+
+// ============================================================================
 // Router
 // ============================================================================
 
@@ -219,7 +252,7 @@ pub fn create_ollama_router(daemon: Arc<Daemon>) -> Router {
 
 async fn ollama_generate(
     State(daemon): State<AppState>,
-    Json(req): Json<OllamaGenerateRequest>,
+    OllamaJson(req): OllamaJson<OllamaGenerateRequest>,
 ) -> Response {
     let model_alias = req.model.clone();
     let max_tokens = req
@@ -390,7 +423,7 @@ async fn ollama_generate(
 
 async fn ollama_chat(
     State(daemon): State<AppState>,
-    Json(req): Json<OllamaChatRequest>,
+    OllamaJson(req): OllamaJson<OllamaChatRequest>,
 ) -> Response {
     let model_alias = req.model.clone();
     let max_tokens = req
@@ -611,7 +644,7 @@ async fn ollama_tags(State(daemon): State<AppState>) -> impl IntoResponse {
 
 async fn ollama_show(
     State(daemon): State<AppState>,
-    Json(req): Json<OllamaShowRequest>,
+    OllamaJson(req): OllamaJson<OllamaShowRequest>,
 ) -> impl IntoResponse {
     match daemon.models.get(Some(&req.name)).await {
         Ok(loaded) => {
@@ -632,7 +665,7 @@ async fn ollama_show(
 
 async fn ollama_copy(
     State(daemon): State<AppState>,
-    Json(req): Json<OllamaCopyRequest>,
+    OllamaJson(req): OllamaJson<OllamaCopyRequest>,
 ) -> impl IntoResponse {
     let source_model = match daemon.models.get(Some(&req.source)).await {
         Ok(m) => m,
@@ -672,7 +705,7 @@ async fn ollama_copy(
 
 async fn ollama_delete(
     State(daemon): State<AppState>,
-    Json(req): Json<OllamaDeleteRequest>,
+    OllamaJson(req): OllamaJson<OllamaDeleteRequest>,
 ) -> Response {
     // Unload from memory first (not found is acceptable)
     let model_alias = req.name.clone();
@@ -694,7 +727,7 @@ async fn ollama_delete(
 
 async fn ollama_embeddings(
     State(daemon): State<AppState>,
-    Json(req): Json<OllamaEmbeddingsRequest>,
+    OllamaJson(req): OllamaJson<OllamaEmbeddingsRequest>,
 ) -> impl IntoResponse {
     match daemon.models.get(Some(&req.model)).await {
         Ok(loaded) => {
@@ -781,4 +814,59 @@ fn options_to_sampler_params(options: &Option<OllamaOptions>) -> crate::SamplerP
         }
     }
     params
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::{header, Request as HttpRequest, StatusCode};
+
+    /// Run the extractor on a request and return the parsed name, or the
+    /// rejection's status and body.
+    async fn send(content_type: Option<&str>, body: &str) -> (StatusCode, String) {
+        let mut builder = HttpRequest::builder().method("POST").uri("/api/show");
+        if let Some(ct) = content_type {
+            builder = builder.header(header::CONTENT_TYPE, ct);
+        }
+        let req = builder.body(Body::from(body.to_string())).unwrap();
+        match OllamaJson::<OllamaShowRequest>::from_request(req, &()).await {
+            Ok(OllamaJson(r)) => (StatusCode::OK, r.name),
+            Err(resp) => {
+                let status = resp.status();
+                let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+                    .await
+                    .unwrap();
+                (status, String::from_utf8_lossy(&bytes).into_owned())
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn body_is_parsed_whatever_the_content_type() {
+        let body = r#"{"name":"llama3.2:1b"}"#;
+        for ct in [
+            Some("application/json"),
+            Some("application/x-www-form-urlencoded"), // curl -d
+            Some("text/plain"),
+            None,
+        ] {
+            let (status, text) = send(ct, body).await;
+            assert_eq!(status, StatusCode::OK, "content-type {:?}: {}", ct, text);
+            assert_eq!(text, "llama3.2:1b");
+        }
+    }
+
+    #[tokio::test]
+    async fn invalid_json_is_a_400_with_an_error_field() {
+        let (status, text) = send(None, "not json").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert!(v["error"]
+            .as_str()
+            .unwrap()
+            .contains("invalid request body"));
+
+        let (status, _) = send(Some("application/json"), r#"{"other":1}"#).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
 }
