@@ -9,8 +9,14 @@ use crate::daemon::protocol::{ChatMessage, EmbeddingInput, Timings, Tool, ToolCh
 pub struct ChatCompletionRequest {
     pub model: Option<String>,
     pub messages: Vec<ChatMessage>,
-    #[serde(default = "default_max_tokens")]
-    pub max_tokens: u32,
+    /// Token limit (deprecated by OpenAI in favour of `max_completion_tokens`).
+    /// Without either, generation runs until the model stops or the context
+    /// window is full (capped by the server's `--max-tokens-limit`).
+    #[serde(default)]
+    pub max_tokens: Option<u32>,
+    /// Token limit; wins over `max_tokens` when both are sent.
+    #[serde(default)]
+    pub max_completion_tokens: Option<u32>,
     #[serde(default)]
     pub temperature: Option<f32>,
     #[serde(default)]
@@ -20,7 +26,7 @@ pub struct ChatCompletionRequest {
     #[serde(default)]
     pub stream: bool,
     #[serde(default)]
-    pub stop: Option<Vec<String>>,
+    pub stop: Option<StopSequences>,
     #[serde(default)]
     pub presence_penalty: Option<f32>,
     #[serde(default)]
@@ -100,8 +106,10 @@ pub(super) struct DeltaContent {
 pub struct CompletionRequest {
     pub model: Option<String>,
     pub prompt: String,
-    #[serde(default = "default_max_tokens")]
-    pub max_tokens: u32,
+    /// Token limit. Without it, generation runs until the model stops or the
+    /// context window is full (capped by the server's `--max-tokens-limit`).
+    #[serde(default)]
+    pub max_tokens: Option<u32>,
     #[serde(default)]
     pub temperature: Option<f32>,
     #[serde(default)]
@@ -115,7 +123,7 @@ pub struct CompletionRequest {
     #[serde(default)]
     pub stream: bool,
     #[serde(default)]
-    pub stop: Option<Vec<String>>,
+    pub stop: Option<StopSequences>,
 }
 
 /// Text completion response
@@ -208,8 +216,21 @@ pub struct ErrorDetail {
     pub code: Option<String>,
 }
 
-pub(super) fn default_max_tokens() -> u32 {
-    512
+/// `stop` as OpenAI accepts it: one string or a list of strings.
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(untagged)]
+pub enum StopSequences {
+    One(String),
+    Many(Vec<String>),
+}
+
+impl StopSequences {
+    pub fn into_vec(self) -> Vec<String> {
+        match self {
+            Self::One(s) => vec![s],
+            Self::Many(v) => v,
+        }
+    }
 }
 
 pub fn unix_timestamp_secs() -> u64 {
@@ -287,14 +308,15 @@ impl From<ChatCompletionRequest> for crate::daemon::protocol::ChatCompletionPara
         Self {
             model: req.model,
             messages: req.messages,
-            max_tokens: req.max_tokens,
+            // 0 = no limit given (see `Daemon::resolve_max_tokens`).
+            max_tokens: req.max_completion_tokens.or(req.max_tokens).unwrap_or(0),
             temperature: req.temperature,
             top_p: req.top_p,
             top_k: None,
             frequency_penalty: req.frequency_penalty,
             presence_penalty: req.presence_penalty,
             stream: req.stream,
-            stop: req.stop.unwrap_or_default(),
+            stop: req.stop.map(StopSequences::into_vec).unwrap_or_default(),
             response_format: req.response_format,
             tools: req.tools,
             tool_choice: req.tool_choice,
@@ -310,14 +332,15 @@ impl From<CompletionRequest> for crate::daemon::protocol::CompletionParams {
         Self {
             model: req.model,
             prompt: req.prompt,
-            max_tokens: req.max_tokens,
+            // 0 = no limit given (see `Daemon::resolve_max_tokens`).
+            max_tokens: req.max_tokens.unwrap_or(0),
             temperature: req.temperature,
             top_p: req.top_p,
             top_k: None,
             frequency_penalty: req.frequency_penalty,
             presence_penalty: req.presence_penalty,
             stream: req.stream,
-            stop: req.stop.unwrap_or_default(),
+            stop: req.stop.map(StopSequences::into_vec).unwrap_or_default(),
         }
     }
 }
@@ -326,6 +349,54 @@ impl From<CompletionRequest> for crate::daemon::protocol::CompletionParams {
 mod tests {
     use super::*;
     use axum::http::StatusCode;
+
+    fn chat(body: serde_json::Value) -> crate::daemon::protocol::ChatCompletionParams {
+        serde_json::from_value::<ChatCompletionRequest>(body)
+            .unwrap()
+            .into()
+    }
+
+    fn completion(body: serde_json::Value) -> crate::daemon::protocol::CompletionParams {
+        serde_json::from_value::<CompletionRequest>(body)
+            .unwrap()
+            .into()
+    }
+
+    #[test]
+    fn no_limit_means_unset_not_512() {
+        let p = chat(serde_json::json!({"messages": []}));
+        assert_eq!(p.max_tokens, 0);
+        let p = completion(serde_json::json!({"prompt": "x"}));
+        assert_eq!(p.max_tokens, 0);
+    }
+
+    #[test]
+    fn max_completion_tokens_is_honoured_and_wins() {
+        let p = chat(serde_json::json!({"messages": [], "max_completion_tokens": 64}));
+        assert_eq!(p.max_tokens, 64);
+        let p = chat(serde_json::json!({"messages": [], "max_tokens": 32}));
+        assert_eq!(p.max_tokens, 32);
+        let p = chat(serde_json::json!({
+            "messages": [], "max_tokens": 32, "max_completion_tokens": 64
+        }));
+        assert_eq!(p.max_tokens, 64);
+        let p = completion(serde_json::json!({"prompt": "x", "max_tokens": 16}));
+        assert_eq!(p.max_tokens, 16);
+    }
+
+    #[test]
+    fn stop_accepts_a_string_or_a_list() {
+        let p = chat(serde_json::json!({"messages": [], "stop": "\n"}));
+        assert_eq!(p.stop, vec!["\n".to_string()]);
+        let p = chat(serde_json::json!({"messages": [], "stop": ["a", "b"]}));
+        assert_eq!(p.stop, vec!["a".to_string(), "b".to_string()]);
+        let p = completion(serde_json::json!({"prompt": "x", "stop": "END"}));
+        assert_eq!(p.stop, vec!["END".to_string()]);
+        let p = completion(serde_json::json!({"prompt": "x", "stop": ["END"]}));
+        assert_eq!(p.stop, vec!["END".to_string()]);
+        let p = completion(serde_json::json!({"prompt": "x"}));
+        assert!(p.stop.is_empty());
+    }
 
     #[test]
     fn validate_n_parameter_accepts_default_and_one() {

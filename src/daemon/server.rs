@@ -140,26 +140,15 @@ impl Daemon {
         }
     }
 
+    /// Resolve a request's `max_tokens` to the number of tokens to generate.
+    ///
+    /// `0` means the request set no limit: like OpenAI and Ollama, generation
+    /// then runs until the model stops or the context window is full, up to
+    /// the server's `--max-tokens-limit` (`max_tokens_per_request`). An
+    /// explicit limit above the server's limit is an error.
     #[allow(clippy::result_large_err)]
-    fn validate_max_tokens(&self, max_tokens: u32) -> Result<(), Response> {
-        if max_tokens == 0 {
-            return Err(Response::error(
-                ErrorCode::InvalidRequest,
-                "max_tokens must be greater than 0",
-            ));
-        }
-
-        if max_tokens > self.config.resources.max_tokens_per_request {
-            return Err(Response::error(
-                ErrorCode::InvalidRequest,
-                format!(
-                    "max_tokens {} exceeds server limit {}",
-                    max_tokens, self.config.resources.max_tokens_per_request
-                ),
-            ));
-        }
-
-        Ok(())
+    fn resolve_max_tokens(&self, max_tokens: u32) -> Result<u32, Response> {
+        resolve_max_tokens(max_tokens, self.config.resources.max_tokens_per_request)
     }
 
     fn register_cancellation(&self, request_id: &str) -> Arc<AtomicBool> {
@@ -328,5 +317,40 @@ mod tests {
         let unchanged = daemon.apply_default_system_prompt(with_existing.clone(), Some("ignored"));
         assert_eq!(unchanged.len(), with_existing.len());
         assert_eq!(unchanged[0].content.text(), "existing");
+    }
+}
+
+/// See [`Daemon::resolve_max_tokens`].
+#[allow(clippy::result_large_err)]
+fn resolve_max_tokens(max_tokens: u32, server_limit: u32) -> Result<u32, Response> {
+    if max_tokens == 0 {
+        return Ok(server_limit);
+    }
+    if max_tokens > server_limit {
+        return Err(Response::error(
+            ErrorCode::InvalidRequest,
+            format!(
+                "max_tokens {} exceeds server limit {}",
+                max_tokens, server_limit
+            ),
+        ));
+    }
+    Ok(max_tokens)
+}
+
+#[cfg(test)]
+mod max_tokens_tests {
+    use super::resolve_max_tokens;
+
+    #[test]
+    fn unset_means_the_server_limit() {
+        assert_eq!(resolve_max_tokens(0, 4096).unwrap(), 4096);
+    }
+
+    #[test]
+    fn explicit_limits_are_kept_or_rejected() {
+        assert_eq!(resolve_max_tokens(100, 4096).unwrap(), 100);
+        assert_eq!(resolve_max_tokens(4096, 4096).unwrap(), 4096);
+        assert!(resolve_max_tokens(4097, 4096).is_err());
     }
 }

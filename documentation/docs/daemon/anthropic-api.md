@@ -26,13 +26,15 @@ This single endpoint handles both streaming and non-streaming message generation
 | `model` | string | No | daemon default | Model to use |
 | `max_tokens` | integer | Yes | -- | Maximum tokens to generate |
 | `messages` | array | Yes | -- | Conversation messages |
-| `system` | string | No | -- | System prompt |
+| `system` | string or array | No | -- | System prompt: a string, or an array of `{"type": "text", "text": ...}` blocks (other block fields such as `cache_control` are accepted and ignored) |
 | `stream` | boolean | No | `false` | Enable streaming |
 | `temperature` | float | No | `1.0` | Sampling temperature (0-1) |
 | `top_p` | float | No | -- | Nucleus sampling threshold |
 | `top_k` | integer | No | -- | Top-k sampling |
 | `stop_sequences` | array | No | -- | Stop sequences |
 | `metadata` | object | No | -- | Metadata (accepted but ignored) |
+| `tools` | array | No | -- | Tools the model may call: `name`, `description`, `input_schema` (see [Tool Use](#tool-use)) |
+| `tool_choice` | object | No | `auto` | `{"type": "auto"}`, `{"type": "any"}`, `{"type": "tool", "name": ...}` or `{"type": "none"}`; `disable_parallel_tool_use` is accepted and ignored |
 
 ### Message Format
 
@@ -232,6 +234,57 @@ curl http://localhost:8080/v1/messages \
 
 ---
 
+## Tool Use
+
+When a request has `tools` (and `tool_choice` is not `none`), `/v1/messages` renders the conversation and the tools with the model's own chat template, the same path as tool calls on `/v1/chat/completions`, and returns the calls as `tool_use` blocks. Requests without tools are unchanged.
+
+```bash
+curl http://localhost:8080/v1/messages \
+  -H "Content-Type: application/json" \
+  -d '{
+    "max_tokens": 256,
+    "tools": [{
+      "name": "get_weather",
+      "description": "Current weather for a city.",
+      "input_schema": {"type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]}
+    }],
+    "tool_choice": {"type": "tool", "name": "get_weather"},
+    "messages": [{"role": "user", "content": "What is the weather in Paris?"}]
+  }'
+```
+
+```json
+{
+  "type": "message",
+  "role": "assistant",
+  "content": [
+    {"type": "tool_use", "id": "toolu_...", "name": "get_weather", "input": {"city": "Paris"}}
+  ],
+  "stop_reason": "tool_use",
+  ...
+}
+```
+
+Send the result back as a `tool_result` block in the next user message. Its `content` can be a string or an array of text blocks:
+
+```json
+{"role": "user", "content": [
+  {"type": "tool_result", "tool_use_id": "toolu_...", "content": [{"type": "text", "text": "18°C, sunny"}]}
+]}
+```
+
+`tool_choice` maps to the chat side as `auto` → `auto`, `any` → `required` and `tool` → that function, and is passed to the chat template. Whether a call is then forced depends on the grammar llama.cpp derives from the template: with Qwen2.5-1.5B-Instruct, neither `any` nor a named tool forced a call for a prompt that needs no tool, on this endpoint or on `/v1/chat/completions`. With `none`, the tools are not offered and the plain path is used.
+
+**Streaming.** A tool call is sent as `content_block_start` (a `tool_use` block with an empty `input`), one `content_block_delta` of type `input_json_delta` carrying the full arguments, and `content_block_stop`, followed by `message_delta` with `stop_reason: "tool_use"` and `message_stop`. The reply is generated in full before these events are sent, so the arguments arrive in one delta (clients concatenate `partial_json`, so this is valid), and the text of a tool-path reply arrives in one delta too.
+
+**Not supported on the tool path:** `cache_control` (accepted and ignored), thinking blocks, images inside `tool_result`, server tools (only client tools with an `input_schema`), and `disable_parallel_tool_use` (accepted and ignored). `output_tokens` in the streamed `message_delta` is reported as `0` (the input count is in `message_start`). A `tool_result` with `is_error: true` reaches the model prefixed with `Error:`.
+
+On the tool path, a `max_tokens` above the server limit (`--max-tokens-limit`, 4096 by default) is capped to that limit. A non-streaming reply cut off by the limit has `stop_reason: "max_tokens"`; in streaming it is reported as `end_turn`.
+
+An end-to-end check with the `anthropic` Python SDK is in `tests/scripts/anthropic_tool_roundtrip.py` (run by the ignored test `anthropic_sdk_tool_roundtrip`).
+
+---
+
 ## Extended Thinking Support
 
 For models configured with thinking tokens (e.g., DeepSeek-R1), the response can include separate thinking content. This is controlled by the model's Modelfile configuration with `THINKING` directives.
@@ -386,7 +439,7 @@ Errors follow the Anthropic error format:
 - **Authentication**: No API key validation. Headers like `x-api-key` and `anthropic-version` are accepted but not checked.
 - **Model names**: Use local model aliases instead of Anthropic model names (e.g., `llama3.2:1b` instead of `claude-3-opus`).
 - **Rate limiting**: No built-in rate limiting.
-- **Tool use**: Supported via Modelfile TOOLFORMAT configuration.
+- **Tool use**: Client tools (`tools`, `tool_choice`, `tool_use` and `tool_result` blocks), rendered with the model's chat template; see [Tool Use](#tool-use) for what is not supported.
 - **Vision**: Supported when the model has multimodal capabilities.
 - **Metadata**: The `metadata` field is accepted for compatibility but ignored.
 - **Max tokens**: The `max_tokens` field is required (matching Anthropic's spec).
