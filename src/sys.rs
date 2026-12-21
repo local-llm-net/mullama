@@ -1404,4 +1404,9 @@ extern "C" {
     ) -> *mut c_char;
     pub fn mullama_chat_session_free(session: *mut mullama_chat_session);
     pub fn mullama_chat_string_free(s: *mut c_char);
+    pub fn mullama_json_schema_to_grammar(
+        schema_json: *const c_char,
+        error_out: *mut *mut c_char,
+    ) -> *mut c_char;
+    pub fn mullama_gbnf_is_valid(grammar: *const c_char) -> c_int;
 }
