@@ -40,6 +40,11 @@ pub struct TestServer {
 impl TestServer {
     /// Start the server with the test model and wait until it answers.
     pub fn start(model: &std::path::Path) -> Self {
+        Self::start_with_env(model, &[])
+    }
+
+    /// Like [`Self::start`], with extra environment variables for the server.
+    pub fn start_with_env(model: &std::path::Path, env: &[(&str, &str)]) -> Self {
         let port = TcpListener::bind("127.0.0.1:0")
             .and_then(|l| l.local_addr())
             .map(|a| a.port())
@@ -54,6 +59,7 @@ impl TestServer {
             .args(["--no-ipc", "--no-ui", "--exit-on-load-error"])
             .arg("--data-dir")
             .arg(data_dir.path())
+            .envs(env.iter().copied())
             .stdout(Stdio::null())
             .stderr(Stdio::inherit())
             .spawn()
