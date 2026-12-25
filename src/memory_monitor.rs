@@ -232,13 +232,18 @@ impl MemoryMonitor {
 
     /// Start background monitoring thread
     pub fn start(self: &Arc<Self>) -> JoinHandle<()> {
-        let monitor = Arc::clone(self);
+        let owner = Arc::downgrade(self);
+        let interval = Duration::from_millis(self.config.check_interval_ms);
         self.running.store(true, Ordering::SeqCst);
 
         thread::spawn(move || {
-            while monitor.running.load(Ordering::SeqCst) {
+            while let Some(monitor) = owner.upgrade() {
+                if !monitor.running.load(Ordering::SeqCst) {
+                    break;
+                }
                 monitor.update_stats();
-                thread::sleep(Duration::from_millis(monitor.config.check_interval_ms));
+                drop(monitor);
+                thread::sleep(interval);
             }
         })
     }
@@ -599,12 +604,26 @@ fn get_gpu_memory() -> Option<(u64, u64)> {
     {
         get_cuda_memory_via_nvidia_smi().or_else(get_metal_memory)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(all(windows, feature = "daemon"))]
+    {
+        // No subprocess on Windows. Wait for backend registration to finish,
+        // then report the most constrained discrete GPU visible to this build.
+        if !crate::DYNAMIC_BACKENDS.is_completed() {
+            return None;
+        }
+        crate::daemon::hardware::registered_gpus()
+            .into_iter()
+            .filter(|gpu| !gpu.integrated && gpu.total_bytes > 0)
+            .min_by_key(|gpu| (gpu.free_bytes as u128 * 10000) / gpu.total_bytes as u128)
+            .map(|gpu| (gpu.total_bytes - gpu.free_bytes, gpu.total_bytes))
+    }
+    #[cfg(not(any(target_os = "macos", all(windows, feature = "daemon"))))]
     {
         get_cuda_memory_via_nvidia_smi()
     }
 }
 
+#[cfg(not(all(windows, feature = "daemon")))]
 fn get_cuda_memory_via_nvidia_smi() -> Option<(u64, u64)> {
     use std::process::Command;
 

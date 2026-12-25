@@ -151,6 +151,17 @@ You don't need a Developer Command Prompt: `build.rs` and the `cc`/`cmake` crate
 themselves. CMake uses the Visual Studio generator (Visual Studio 2022 → "Visual Studio 17 2022";
 2026 → "Visual Studio 18 2026", which needs CMake 4.2+).
 
+After building, run the Windows smoke test from the repository root:
+
+```powershell
+$target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'target' }
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-daemon-windows.ps1 -Binary "$target\debug\mullama.exe"
+```
+
+It starts a CPU daemon with a temporary data directory, private IPC name and loopback
+port, checks status, `/health` and `/v1/models`, then verifies the process exits
+after `daemon stop`. No model download is needed.
+
 **Arm64.** ggml's CPU backend refuses MSVC's own compiler on Arm64 unless it is tuned to the build
 machine's CPU, so `build.rs` builds llama.cpp with the Visual Studio **ClangCL** toolset there
 (`-T ClangCL`). Install the two ClangCL components above. Set `CMAKE_GENERATOR_TOOLSET` to use another

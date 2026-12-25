@@ -129,6 +129,40 @@ pub(crate) fn daemon_start(
     Ok(())
 }
 
+pub(crate) fn force_stop(socket: &str) -> io::Result<()> {
+    #[cfg(windows)]
+    let status = {
+        // Only target a single daemon launched by spawn_daemon with this socket.
+        // Pass values as data, including when the installation path contains spaces.
+        std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command"])
+            .arg(r#"
+                $ErrorActionPreference = 'Stop'
+                $socket = [regex]::Escape($env:MULLAMA_STOP_SOCKET)
+                $pattern = '^(?:"[^"]+"|\S+)\s+serve\s+--socket\s+(?:"' + $socket + '"|' + $socket + ')(?:\s|$)'
+                $targets = @(Get-CimInstance Win32_Process -Filter "Name='mullama.exe'" |
+                    Where-Object { $_.ExecutablePath -eq $env:MULLAMA_STOP_EXE -and $_.CommandLine -cmatch $pattern })
+                if ($targets.Count -ne 1) { throw 'Could not identify a unique Mullama daemon for this socket.' }
+                Stop-Process -Id $targets[0].ProcessId -Force
+            "#)
+            .env("MULLAMA_STOP_SOCKET", socket)
+            .env("MULLAMA_STOP_EXE", std::env::current_exe()?)
+            .status()?
+    };
+    #[cfg(not(windows))]
+    let status = {
+        let _ = socket;
+        std::process::Command::new("pkill")
+            .args(["-f", "mullama serve"])
+            .status()?
+    };
+    if !status.success() {
+        return Err(io::Error::other(format!("Force stop failed: {status}")));
+    }
+    println!("OK (force killed)");
+    Ok(())
+}
+
 pub(crate) fn daemon_stop(socket: &str, force: bool) -> Result<(), Box<dyn std::error::Error>> {
     if !is_daemon_running(socket) {
         println!("Daemon is not running.");
@@ -152,39 +186,22 @@ pub(crate) fn daemon_stop(socket: &str, force: bool) -> Result<(), Box<dyn std::
             }
 
             if force {
-                match std::process::Command::new("pkill")
-                    .arg("-f")
-                    .arg("mullama serve")
-                    .output()
-                {
-                    Ok(_) => {
-                        println!("OK (force killed)");
-                    }
-                    Err(kill_err) => {
-                        println!("FAILED (kill error: {})", kill_err);
-                    }
-                }
+                force_stop(socket)?;
             } else {
                 println!("TIMEOUT");
-                eprintln!(
+                return Err(format!(
                     "Daemon did not stop within {} seconds. Use --force to kill.",
                     timeout.as_secs()
-                );
+                )
+                .into());
             }
         }
         Err(e) => {
             if force {
-                match std::process::Command::new("pkill")
-                    .arg("-f")
-                    .arg("mullama serve")
-                    .output()
-                {
-                    Ok(_) => println!("OK (force killed)"),
-                    Err(kill_err) => println!("FAILED (kill error: {})", kill_err),
-                }
+                force_stop(socket)?;
             } else {
                 println!("FAILED");
-                eprintln!("Error: {}", e);
+                return Err(e.into());
             }
         }
     }
@@ -229,7 +246,7 @@ pub(crate) fn daemon_restart(socket: &str) -> Result<(), Box<dyn std::error::Err
             "127.0.0.1".to_string(),
             None,
             false,
-            0,
+            mullama::daemon::hardware::default_layers(),
             4096,
             mullama::daemon::DEFAULT_CONTEXT_POOL_SIZE,
             false,
@@ -242,7 +259,7 @@ pub(crate) fn daemon_restart(socket: &str) -> Result<(), Box<dyn std::error::Err
             "127.0.0.1".to_string(),
             None,
             false,
-            0,
+            mullama::daemon::hardware::default_layers(),
             4096,
             mullama::daemon::DEFAULT_CONTEXT_POOL_SIZE,
             false,
@@ -380,6 +397,14 @@ pub(crate) fn daemon_logs(lines: usize, follow: bool) -> Result<(), Box<dyn std:
     }
 
     if follow {
+        #[cfg(windows)]
+        let status = std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command"])
+            .arg("Get-Content -LiteralPath $env:MULLAMA_LOG_FILE -Encoding UTF8 -Tail ([int]$env:MULLAMA_LOG_LINES) -Wait -ErrorAction Stop")
+            .env("MULLAMA_LOG_FILE", &log_path)
+            .env("MULLAMA_LOG_LINES", lines.to_string())
+            .status()?;
+        #[cfg(not(windows))]
         let status = std::process::Command::new("tail")
             .arg("-f")
             .arg("-n")

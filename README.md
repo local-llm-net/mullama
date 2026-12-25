@@ -42,6 +42,25 @@ docker build -t mullama . && docker run -p 8080:8080 mullama
 Pre-built binaries for Linux, macOS and Windows (CPU, Vulkan and CUDA builds) and the C/FFI
 library are attached to every [GitHub release](https://github.com/local-llm-net/mullama/releases/latest).
 
+**Windows:** The installer selects the Vulkan build (also CPU capable) when the
+Windows Vulkan loader is present, otherwise the CPU build. Set `$env:MULLAMA_BACKEND`
+to `cpu` or `vulkan` before installing to pin a build. For CUDA, use the matching
+release archive.
+
+**Updating on Windows:** Run `mullama daemon stop`, close other
+Mullama processes, then rerun the PowerShell installer above. Use the same
+`MULLAMA_INSTALL_DIR` if you customized it. The installer checks the archive's
+SHA-256 and the new executable's version before replacing `mullama.exe`. It leaves
+models and settings in place. Repeat any backend override when updating.
+
+Run `mullama hardware` to see available RAM, CPU threads and compatible GPUs.
+On Windows the daemon defaults to `--gpu-layers auto` and one context per model.
+At load time it estimates how many layers fit using the model weights, context
+length, KV cache and free device memory. It prefers a discrete GPU and retries
+on CPU if automatic GPU loading fails. `--gpu-layers 0` forces CPU, `-1` requests
+all layers. Use `mullama serve --threads N --context-pool-size N` to override
+the desktop defaults. Restart the daemon and reload models to apply changes.
+
 **As a library:**
 
 ```bash

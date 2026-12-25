@@ -691,6 +691,12 @@ extern "C" {
     pub fn llama_backend_init();
     pub fn llama_backend_free();
     pub fn ggml_backend_load_all();
+    pub fn ggml_backend_dev_count() -> usize;
+    pub fn ggml_backend_dev_get(index: usize) -> ggml_backend_dev_t;
+    pub fn ggml_backend_dev_type(device: ggml_backend_dev_t) -> c_int;
+    pub fn ggml_backend_dev_description(device: ggml_backend_dev_t) -> *const c_char;
+    pub fn ggml_backend_dev_name(device: ggml_backend_dev_t) -> *const c_char;
+    pub fn ggml_backend_dev_memory(device: ggml_backend_dev_t, free: *mut usize, total: *mut usize);
     pub fn llama_numa_init(numa: ggml_numa_strategy);
     pub fn llama_time_us() -> i64;
     pub fn llama_max_devices() -> usize;

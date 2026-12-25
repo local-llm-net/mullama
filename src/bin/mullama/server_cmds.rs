@@ -157,7 +157,9 @@ pub(crate) async fn run_server(
     // Show the resolved value plus the platform hint when the daemon picked
     // the macOS default (-1 = full Metal offload). Surfaces the difference
     // between "user asked for 0" and "platform default put us on CPU".
-    if gpu_layers == mullama::default_gpu_layers() && gpu_layers != 0 {
+    if gpu_layers == mullama::daemon::hardware::AUTO_GPU_LAYERS {
+        println!("  GPU Layers: auto (per model)");
+    } else if gpu_layers == mullama::default_gpu_layers() && gpu_layers != 0 {
         println!(
             "  GPU Layers: {} (platform default; override with --gpu-layers)",
             gpu_layers
@@ -204,7 +206,7 @@ pub(crate) async fn run_server(
         // Preserve the documented alias:path form before registry resolution.
         // Registry specs also contain colons, so only accept it when the
         // portion after the first colon is an existing local path.
-        if let Some((alias, path)) = spec.split_once(':') {
+        if let Some((alias, path)) = mullama::daemon::registry::split_model_alias(spec) {
             let path = PathBuf::from(path);
             if !alias.is_empty() && path.exists() {
                 resolved_models.push((alias.to_string(), path, None));
@@ -427,6 +429,12 @@ pub(crate) async fn run_server(
         match daemon.models.load(config.clone()).await {
             Ok(info) => {
                 println!("OK");
+                if config.gpu_layers == mullama::daemon::hardware::AUTO_GPU_LAYERS {
+                    println!(
+                        "    Auto: {} GPU layers, {} CPU threads",
+                        info.gpu_layers, config.threads
+                    );
+                }
                 if verbose {
                     println!("    Path: {}", info.path);
                     println!("    Parameters: {}M", info.parameters / 1_000_000);
@@ -466,11 +474,17 @@ pub(crate) async fn run_server(
     println!("Daemon ready. Press Ctrl+C to stop.");
     println!();
 
+    let ipc_shutdown = std::sync::Arc::new(tokio::sync::Notify::new());
     let _ipc_handle = socket.clone().map(|ipc_socket| {
         let ipc_daemon = daemon.clone();
+        let shutdown = ipc_shutdown.clone();
         tokio::spawn(async move {
-            if let Err(e) = run_ipc_server(ipc_daemon, &ipc_socket).await {
+            if let Err(e) = run_ipc_server(ipc_daemon.clone(), &ipc_socket).await {
                 tracing::error!("IPC server error: {}", e);
+            }
+            // Finish sending the shutdown reply before releasing the HTTP listener.
+            if ipc_daemon.is_shutdown() {
+                shutdown.notify_one();
             }
         })
     });
@@ -543,7 +557,10 @@ pub(crate) async fn run_server(
         hydrator_daemon.run_idle_hydrator().await;
     });
 
-    wait_for_shutdown_signal().await?;
+    tokio::select! {
+        result = wait_for_shutdown_signal() => result?,
+        _ = ipc_shutdown.notified() => {}
+    }
     println!("\nShutting down...");
 
     if let Some(session) = remote_session.take() {
@@ -581,7 +598,7 @@ pub(crate) async fn run_ipc_server(
         }
 
         match socket.recv() {
-            Ok(msg) => {
+            Ok(mut msg) => {
                 let request = match Request::from_bytes(&msg) {
                     Ok(r) => r,
                     Err(e) => {
@@ -590,6 +607,22 @@ pub(crate) async fn run_ipc_server(
                     }
                 };
 
+                // NNG queues sends. Keep the socket alive until the shutdown
+                // client receives the reply and disconnects, with a bounded
+                // wait for clients that keep their connections open.
+                let disconnected = if matches!(request, Request::Shutdown) {
+                    let peer = msg.pipe();
+                    let done = std::sync::Arc::new(tokio::sync::Notify::new());
+                    let signal = done.clone();
+                    socket.pipe_notify(move |pipe, event| {
+                        if matches!(event, nng::PipeEvent::RemovePost) && Some(pipe) == peer {
+                            signal.notify_one();
+                        }
+                    })?;
+                    Some(done)
+                } else {
+                    None
+                };
                 let response = daemon.handle_request(request).await;
 
                 let resp_bytes = match response.to_bytes() {
@@ -602,6 +635,8 @@ pub(crate) async fn run_ipc_server(
 
                 if let Err(e) = socket.send(nng::Message::from(resp_bytes.as_slice())) {
                     tracing::error!("IPC send error: {:?}", e);
+                } else if let Some(done) = disconnected {
+                    let _ = tokio::time::timeout(Duration::from_secs(1), done.notified()).await;
                 }
             }
             Err(nng::Error::TimedOut) => continue,

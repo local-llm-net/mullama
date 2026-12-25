@@ -33,7 +33,7 @@ use std::sync::Arc;
 pub struct ModelLoadParams {
     pub alias: String,
     pub path: String,
-    #[serde(default)]
+    #[serde(default = "super::hardware::default_layers")]
     pub gpu_layers: i32,
     #[serde(default)]
     pub context_size: u32,

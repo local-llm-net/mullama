@@ -96,9 +96,9 @@ impl Default for ModelDefaultsConfig {
     fn default() -> Self {
         Self {
             context_size: 4096,
-            gpu_layers: crate::default_gpu_layers(),
+            gpu_layers: crate::daemon::hardware::default_layers(),
             context_pool_size: DEFAULT_CONTEXT_POOL_SIZE,
-            threads_per_model: (num_cpus::get() / 2).max(1) as i32,
+            threads_per_model: crate::daemon::hardware::default_threads(),
             flash_attn: false,
             use_mmap: None,
             use_mlock: false,

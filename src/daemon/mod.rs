@@ -43,6 +43,7 @@
 mod anthropic;
 mod client;
 pub mod defaults;
+pub mod hardware;
 mod hf;
 mod models;
 pub mod ollama;

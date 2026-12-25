@@ -70,7 +70,7 @@ impl Default for SpawnConfig {
             http_addr: "127.0.0.1".to_string(),
             api_key: None,
             require_api_key: false,
-            gpu_layers: 0,
+            gpu_layers: super::hardware::default_layers(),
             context_size: 4096,
             context_pool_size: super::models::DEFAULT_CONTEXT_POOL_SIZE,
             startup_timeout: Duration::from_secs(30),
@@ -178,7 +178,11 @@ pub fn spawn_daemon(config: &SpawnConfig) -> SpawnResult {
     cmd.arg("--socket").arg(&config.socket);
     cmd.arg("--http-port").arg(config.http_port.to_string());
     cmd.arg("--http-addr").arg(&config.http_addr);
-    cmd.arg("--gpu-layers").arg(config.gpu_layers.to_string());
+    if config.gpu_layers == super::hardware::AUTO_GPU_LAYERS {
+        cmd.arg("--gpu-layers=auto");
+    } else {
+        cmd.arg(format!("--gpu-layers={}", config.gpu_layers));
+    }
     cmd.arg("--context-size")
         .arg(config.context_size.to_string());
     cmd.arg("--context-pool-size")
@@ -238,6 +242,13 @@ pub fn spawn_daemon(config: &SpawnConfig) -> SpawnResult {
             // Create new process group
             cmd.process_group(0);
         }
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            // Keep the daemon independent of the launching console and its Ctrl+C.
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
 
         match cmd.spawn() {
             Ok(child) => SpawnResult::Spawned {
@@ -263,15 +274,15 @@ pub fn spawn_daemon(config: &SpawnConfig) -> SpawnResult {
 fn find_mullama_binary(override_path: Option<&PathBuf>) -> Option<PathBuf> {
     // Use override if provided
     if let Some(path) = override_path {
-        if path.exists() {
+        if path.is_file() {
             return Some(path.clone());
         }
     }
 
     // Check MULLAMA_BIN environment variable
-    if let Ok(path) = std::env::var("MULLAMA_BIN") {
-        let p = PathBuf::from(&path);
-        if p.exists() {
+    if let Some(path) = std::env::var_os("MULLAMA_BIN") {
+        let p = PathBuf::from(path);
+        if p.is_file() {
             return Some(p);
         }
     }
@@ -279,21 +290,36 @@ fn find_mullama_binary(override_path: Option<&PathBuf>) -> Option<PathBuf> {
     // Check current executable's directory
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            let candidate = dir.join("mullama");
-            if candidate.exists() {
+            let candidate = dir.join(format!("mullama{}", std::env::consts::EXE_SUFFIX));
+            if candidate.is_file() {
                 return Some(candidate);
-            }
-            #[cfg(windows)]
-            {
-                let candidate = dir.join("mullama.exe");
-                if candidate.exists() {
-                    return Some(candidate);
-                }
             }
         }
     }
 
-    // Check PATH
+    #[cfg(windows)]
+    {
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let dirs = std::env::split_paths(&path)
+            .chain(std::env::var_os("MULLAMA_INSTALL_DIR").map(PathBuf::from))
+            .chain(dirs::data_local_dir().map(|p| p.join("Programs/Mullama")))
+            .chain(dirs::home_dir().map(|p| p.join(".cargo/bin")));
+        find_windows_binary(dirs)
+    }
+
+    #[cfg(not(windows))]
+    find_unix_binary()
+}
+
+#[cfg(windows)]
+fn find_windows_binary(dirs: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {
+    dirs.filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join("mullama.exe"))
+        .find(|candidate| candidate.is_file())
+}
+
+#[cfg(not(windows))]
+fn find_unix_binary() -> Option<PathBuf> {
     if let Ok(output) = Command::new("which").arg("mullama").output() {
         if output.status.success() {
             let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
@@ -440,6 +466,20 @@ mod tests {
     fn test_find_binary() {
         // Just test that it doesn't panic
         let _ = find_mullama_binary(None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_binary_search_handles_spaces_and_skips_non_executables() {
+        let root = tempfile::tempdir().unwrap();
+        let bin = root.path().join("Mullama 安装");
+        std::fs::create_dir(&bin).unwrap();
+        std::fs::write(root.path().join("mullama"), []).unwrap();
+        std::fs::create_dir(root.path().join("mullama.exe")).unwrap();
+        let exe = bin.join("mullama.exe");
+        std::fs::write(&exe, []).unwrap();
+        let path = std::env::join_paths([root.path(), &bin]).unwrap();
+        assert_eq!(find_windows_binary(std::env::split_paths(&path)), Some(exe));
     }
 
     #[test]

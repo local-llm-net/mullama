@@ -102,16 +102,17 @@ impl DaemonBuilder {
     /// Add a model to load on startup (format: "alias:path" or just "path")
     pub fn model(mut self, spec: impl Into<String>) -> Self {
         let spec = spec.into();
-        let (alias, path) = if let Some(pos) = spec.find(':') {
-            (spec[..pos].to_string(), spec[pos + 1..].to_string())
-        } else {
-            let path = std::path::Path::new(&spec);
-            let alias = path
-                .file_stem()
-                .map(|s| s.to_string_lossy().to_string())
-                .unwrap_or_else(|| "default".to_string());
-            (alias, spec)
-        };
+        let (alias, path) =
+            if let Some((alias, path)) = crate::daemon::registry::split_model_alias(&spec) {
+                (alias.to_string(), path.to_string())
+            } else {
+                let path = std::path::Path::new(&spec);
+                let alias = path
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "default".to_string());
+                (alias, spec)
+            };
 
         self.initial_models.push(
             ModelLoadConfig::new(alias, path)
