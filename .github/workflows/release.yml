@@ -1012,11 +1012,89 @@ jobs:
           npm publish npm-dist/mullama-*.tgz --provenance --access public --tag "$TAG"
 
   # ============================================================
-  # GitHub Release: CLI + FFI archives, checksums
+  # Stable Windows package-manager archives and manifests
   # ============================================================
+  windows-portable:
+    name: Windows portable (${{ matrix.arch }})
+    needs: [prepare, build-cli]
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' &&
+      needs.prepare.outputs.is_prerelease == 'false'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: x64, triple: x86_64-pc-windows-msvc, os: windows-2022}
+          - {arch: arm64, triple: aarch64-pc-windows-msvc, os: windows-11-arm}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: stable
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: cli-${{ matrix.triple }}
+          path: inputs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        continue-on-error: ${{ matrix.arch == 'arm64' }}
+        with:
+          name: cli-${{ matrix.triple }}-vulkan
+          path: inputs
+      - name: Bundle and smoke test the native launcher
+        shell: pwsh
+        run: |
+          ./packaging/windows/bundle.ps1 -Version '${{ needs.prepare.outputs.version }}' -Arch '${{ matrix.arch }}' -InputDir inputs -OutputDir portable
+          Expand-Archive -LiteralPath (Get-Item portable/*.zip).FullName -DestinationPath 'portable test'
+          ./scripts/test-daemon-windows.ps1 -Binary '.\portable test\mullama.exe'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: portable-${{ matrix.arch }}
+          path: portable/*
+          if-no-files-found: error
+
+  windows-packages:
+    name: Generate WinGet, Scoop and Chocolatey packages
+    needs: [prepare, windows-portable]
+    runs-on: windows-2025
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: portable-*
+          merge-multiple: true
+          path: packages
+      - name: Generate manifests, validate WinGet and pack Chocolatey
+        shell: pwsh
+        run: |
+          ./packaging/windows/manifests.ps1 -Version $env:VERSION -InputDir packages -OutputDir generated
+          ./packaging/windows/test-manifests.ps1 -Version $env:VERSION -InputDir packages -OutputDir generated
+          if (!(Get-Command winget -ErrorAction SilentlyContinue)) {
+            Install-Module Microsoft.WinGet.Client -Repository PSGallery -Scope CurrentUser -Force
+            Repair-WinGetPackageManager -Force -Latest
+          }
+          winget validate --manifest "generated/winget/manifests/m/Mullama/Mullama/$env:VERSION"
+          if ($LASTEXITCODE) { throw 'WinGet validation failed' }
+          choco pack generated/chocolatey/mullama.nuspec --output-directory packages
+          if ($LASTEXITCODE) { throw 'Chocolatey pack failed' }
+          Copy-Item generated/bucket/mullama.json packages/
+          Compress-Archive generated/winget/manifests "packages/mullama-$env:VERSION-winget.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-packages
+          path: packages/*
+          if-no-files-found: error
+
+  # GitHub Release: CLI + FFI archives, checksums
   github-release:
     name: GitHub Release
-    needs: [prepare, build-cli, build-ffi]
+    needs: [prepare, build-cli, build-ffi, windows-packages]
     # v0.4.0 shipped with no assets because `prepare` failed (version
     # mismatch in pyproject.toml / package.json) and every job behind it was
     # skipped. Run whenever `prepare` passed, even if some build leg failed,
@@ -1047,6 +1125,13 @@ jobs:
           path: staging/ffi
           merge-multiple: true
 
+      - name: Download stable Windows packages
+        if: needs.windows-packages.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: windows-packages
+          path: release
+
       - name: Collect release assets
         run: |
           set -euo pipefail
@@ -1063,7 +1148,7 @@ jobs:
         run: |
           set -euo pipefail
           : > SHA256SUMS.txt
-          for f in *.tar.gz *.zip; do
+          for f in *.tar.gz *.zip *.nupkg mullama.json; do
             [ -f "$f" ] || continue
             shasum -a 256 "$f" >> SHA256SUMS.txt
           done
@@ -1143,6 +1228,22 @@ jobs:
 
           Verify downloads against `SHA256SUMS.txt`.
           NOTES
+          if [ -f release/mullama.json ]; then
+            cat >> notes.md <<'NOTES'
+
+          ### Windows package managers
+
+          Download the portable `windows-x64.zip` or `windows-arm64.zip` archive and extract the entire directory.
+          The root `mullama.exe` selects Vulkan when available and otherwise uses CPU.
+          Scoop users can install this version with:
+
+          ```powershell
+          scoop install https://github.com/${{ github.repository }}/releases/download/v${{ needs.prepare.outputs.version }}/mullama.json
+          ```
+
+          Stop the daemon before upgrading. [WinGet, Scoop and Chocolatey instructions](https://github.com/${{ github.repository }}/blob/v${{ needs.prepare.outputs.version }}/packaging/windows/README.md).
+          NOTES
+          fi
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
@@ -1157,3 +1258,82 @@ jobs:
           body_path: notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  publish-windows:
+    name: Submit stable Windows packages
+    needs: [prepare, windows-packages, github-release]
+    if: >-
+      github.repository == 'local-llm-net/mullama' &&
+      github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') &&
+      needs.prepare.outputs.is_prerelease == 'false' &&
+      (vars.PUBLISH_WINGET == 'true' || vars.PUBLISH_SCOOP == 'true' || vars.PUBLISH_CHOCO == 'true')
+    environment: windows-packages
+    runs-on: windows-2025
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: windows-packages
+          path: packages
+      - name: Verify published release assets before submission
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/v$env:VERSION" | ConvertFrom-Json
+          if (!$release -or $release.draft -or $release.prerelease) { throw 'Stable release required' }
+          foreach ($file in Get-ChildItem packages -File) {
+            $asset = $release.assets | Where-Object name -eq $file.Name
+            if ($asset.digest -ne "sha256:$((Get-FileHash $file.FullName).Hash)") { throw "Release mismatch: $file" }
+          }
+      - name: Update the Scoop bucket
+        if: vars.PUBLISH_SCOOP == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+        run: |
+          if (!$env:GH_TOKEN) { throw 'Missing SCOOP_BUCKET_TOKEN' }
+          $endpoint = 'repos/local-llm-net/scoop-bucket/contents/bucket/mullama.json'
+          $files = gh api 'repos/local-llm-net/scoop-bucket/contents/bucket' | ConvertFrom-Json
+          if ($LASTEXITCODE) { throw 'Initialize the bucket directory before publishing' }
+          $current = $files | Where-Object name -eq 'mullama.json'
+          $content = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path packages/mullama.json)))
+          $body = @{ message = "Update mullama to $env:VERSION"; content = $content }
+          if ($current) {
+            $old = gh api $endpoint --jq .content
+            if ($LASTEXITCODE) { throw 'Could not read current bucket version' }
+            $manifest = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($old -join ''))) | ConvertFrom-Json
+            if ($manifest.version -eq $env:VERSION -and ($old -join '') -eq $content) {
+              Write-Host 'Scoop already has this manifest'
+              exit 0
+            }
+            if ([version]$manifest.version -ge [version]$env:VERSION) { throw 'Refusing to overwrite an equal or newer Scoop version' }
+            $body.sha = $current.sha
+          }
+          $body | ConvertTo-Json | gh api --method PUT $endpoint --input - --silent
+      - name: Submit to Chocolatey
+        if: vars.PUBLISH_CHOCO == 'true'
+        shell: pwsh
+        env:
+          CHOCO_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
+        run: |
+          if (!$env:CHOCO_KEY) { throw 'Missing CHOCOLATEY_API_KEY' }
+          choco push "packages/mullama.$env:VERSION.nupkg" --source https://push.chocolatey.org/ --api-key $env:CHOCO_KEY
+      - name: Install WinGet Create
+        if: vars.PUBLISH_WINGET == 'true'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/microsoft/winget-create/releases/download/v1.28.1.0/wingetcreate.exe -OutFile wingetcreate.exe
+          if ((Get-FileHash wingetcreate.exe).Hash -ne '63d980ba79e97042395bd6eb5992c2db9e01e9e7a8a22958a95c288f27310413') {
+            throw 'WinGet Create checksum mismatch'
+          }
+          Expand-Archive "packages/mullama-$env:VERSION-winget.zip" submission
+      - name: Submit WinGet manifest pull request
+        if: vars.PUBLISH_WINGET == 'true'
+        shell: pwsh
+        env:
+          WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_CREATE_GITHUB_TOKEN }}
+        run: |
+          if (!$env:WINGET_CREATE_GITHUB_TOKEN) { throw 'Missing WinGet submission token' }
+          ./wingetcreate.exe submit --no-open --prtitle "Mullama.Mullama $env:VERSION" "submission/manifests/m/Mullama/Mullama/$env:VERSION"

@@ -1,0 +1,17 @@
+$ErrorActionPreference = 'Stop'
+$downloads = @{
+@DOWNLOADS@
+}
+$arch = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+if (!$downloads.ContainsKey($arch)) { throw "Unsupported architecture: $arch" }
+$download = $downloads[$arch]
+Install-ChocolateyZipPackage -PackageName $env:ChocolateyPackageName `
+    -Url $download.url -Checksum $download.checksum -ChecksumType sha256 `
+    -UnzipLocation $PSScriptRoot
+# Only the launcher should receive a Chocolatey shim.
+foreach ($dir in 'cpu','vulkan') {
+    $exe = Join-Path $PSScriptRoot "$dir\mullama.exe"
+    if (Test-Path -LiteralPath $exe) {
+        New-Item -ItemType File -Path "$exe.ignore" -Force | Out-Null
+    }
+}

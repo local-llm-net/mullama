@@ -47,6 +47,9 @@ Windows Vulkan loader is present, otherwise the CPU build. Set `$env:MULLAMA_BAC
 to `cpu` or `vulkan` before installing to pin a build. For CUDA, use the matching
 release archive.
 
+See [WinGet, Scoop and Chocolatey](packaging/windows/README.md) for portable
+packages, registry availability and upgrade instructions.
+
 **Updating on Windows:** Run `mullama daemon stop`, close other
 Mullama processes, then rerun the PowerShell installer above. Use the same
 `MULLAMA_INSTALL_DIR` if you customized it. The installer checks the archive's

@@ -1,5 +1,8 @@
 # Packaging and release publishing
 
+See [Windows package managers](windows/README.md) for WinGet, Scoop and
+Chocolatey artifacts, release checks and opt-in publication.
+
 ## Registries the release workflow publishes to
 
 `.github/workflows/release.yml` runs on a `v*` tag (or manually with `publish` off as a dry run).
