@@ -24,8 +24,8 @@ use crate::{Context, Model, MullamaError, SamplerParams};
 mod scheduler;
 mod slot;
 
-pub(crate) use scheduler::cap_to_context;
 pub use scheduler::BatchScheduler;
+pub(crate) use scheduler::{cap_to_context, check_prompt_fits};
 
 /// A unit of work submitted to the scheduler. Carries everything the
 /// scheduler needs to run a prompt to completion and ship the response back
@@ -104,6 +104,8 @@ pub struct BatcherHandle {
     /// Kept so callers can still reach the model for tokenization and
     /// chat-template work without contending for the scheduler's lock.
     pub model: Arc<Model>,
+    /// Size of one slot's context window, in tokens.
+    pub n_ctx: usize,
 }
 
 impl BatcherHandle {
@@ -181,6 +183,7 @@ pub fn spawn(
     let handle = BatcherHandle {
         tx,
         model: model.clone(),
+        n_ctx: scheduler::slot_window(&model, &context),
     };
     tokio::spawn(async move {
         let mut sched = BatchScheduler::new(model, context, n_slots, rx, shutdown, memory_monitor);

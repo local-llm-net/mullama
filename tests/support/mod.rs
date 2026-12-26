@@ -40,6 +40,11 @@ pub struct TestServer {
 impl TestServer {
     /// Start the server with the test model and wait until it answers.
     pub fn start(model: &std::path::Path) -> Self {
+        Self::start_with_env(model, &[])
+    }
+
+    /// Like [`Self::start`], with extra environment variables for the server.
+    pub fn start_with_env(model: &std::path::Path, env: &[(&str, &str)]) -> Self {
         let port = TcpListener::bind("127.0.0.1:0")
             .and_then(|l| l.local_addr())
             .map(|a| a.port())
@@ -47,6 +52,7 @@ impl TestServer {
         let data_dir = tempfile::tempdir().expect("temp dir");
         let child = Command::new(env!("CARGO_BIN_EXE_mullama"))
             .arg("serve")
+            .envs(env.iter().copied())
             .arg("--model")
             .arg(format!("{}:{}", MODEL, model.display()))
             .args(["--http-port", &port.to_string()])

@@ -15,6 +15,8 @@ pub struct LoadedModel {
     pub alias: String,
     pub model: Arc<Model>,
     pool: ContextPool,
+    /// Size of the pool contexts' window, in tokens.
+    pub n_ctx: usize,
     pub info: ModelInfo,
     pub active_requests: AtomicU32,
     pub config: ModelConfig,
@@ -49,12 +51,14 @@ impl LoadedModel {
         context_pool_size: usize,
     ) -> Result<Self, MullamaError> {
         let kv_compat = crate::daemon::server::KvStore::compat_digest(&info.path, &ctx_params);
+        let n_ctx = context.n_ctx_seq() as usize;
         let pool = ContextPool::new(model.clone(), context, ctx_params, context_pool_size)?;
 
         Ok(Self {
             alias,
             model,
             pool,
+            n_ctx,
             info,
             active_requests: AtomicU32::new(0),
             config,
@@ -76,12 +80,14 @@ impl LoadedModel {
         context_pool_size: usize,
     ) -> Result<Self, MullamaError> {
         let kv_compat = crate::daemon::server::KvStore::compat_digest(&info.path, &ctx_params);
+        let n_ctx = context.n_ctx_seq() as usize;
         let pool = ContextPool::new(model.clone(), context, ctx_params, context_pool_size)?;
 
         Ok(Self {
             alias,
             model,
             pool,
+            n_ctx,
             info,
             active_requests: AtomicU32::new(0),
             config,

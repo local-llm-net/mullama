@@ -5,6 +5,7 @@ use tokio::sync::mpsc;
 
 use super::super::super::models::{LoadedModel, RequestGuard};
 use super::super::super::protocol::{StreamChunk, Timings};
+use super::super::batcher::check_prompt_fits;
 use super::super::session::common_prefix_len;
 use super::super::Daemon;
 use super::common::{generate_tokens, TokenSink};
@@ -70,6 +71,7 @@ impl Daemon {
 
         let result = tokio::task::block_in_place(|| {
             let tokens = model.tokenize(prompt, add_bos, true)?;
+            check_prompt_fits(tokens.len(), context.n_ctx_seq() as usize)?;
             let prompt_tokens = tokens.len() as u32;
 
             let mut cached_tokens: Option<Vec<TokenId>> =
@@ -344,6 +346,7 @@ impl Daemon {
         let tokens = tokio::task::block_in_place(move || {
             model_for_tokenize.tokenize(&prompt, add_bos, true)
         })?;
+        check_prompt_fits(tokens.len(), handle.n_ctx)?;
         let prompt_tokens = tokens.len() as u32;
         let stop_owned: Vec<String> = stop_sequences
             .into_iter()
@@ -409,6 +412,7 @@ impl Daemon {
         // not literal text, or the model sees a garbled prompt.
         let tokens =
             tokio::task::block_in_place(|| model_for_tokenize.tokenize(&prompt, add_bos, true))?;
+        check_prompt_fits(tokens.len(), loaded.n_ctx)?;
         let prompt_tokens = tokens.len() as u32;
 
         let (setup, rx, request_id) = self.prepare_streaming(stop_sequences);

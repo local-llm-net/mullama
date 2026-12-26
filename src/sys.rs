@@ -767,6 +767,7 @@ extern "C" {
     // Context information
     //
     pub fn llama_n_ctx(ctx: *const llama_context) -> u32;
+    pub fn llama_n_ctx_seq(ctx: *const llama_context) -> u32;
     pub fn llama_n_batch(ctx: *const llama_context) -> u32;
     pub fn llama_n_ubatch(ctx: *const llama_context) -> u32;
     pub fn llama_n_seq_max(ctx: *const llama_context) -> u32;

@@ -550,6 +550,12 @@ impl Context {
         unsafe { sys::llama_n_ctx(self.ctx_ptr) }
     }
 
+    /// Get the context size available to one sequence. Without a unified KV
+    /// cache, `n_ctx` is divided between the `n_seq_max` sequences.
+    pub fn n_ctx_seq(&self) -> u32 {
+        unsafe { sys::llama_n_ctx_seq(self.ctx_ptr) }
+    }
+
     /// Get the logical batch size for processing
     pub fn n_batch(&self) -> u32 {
         unsafe { sys::llama_n_batch(self.ctx_ptr) }
