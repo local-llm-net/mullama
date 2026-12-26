@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use tokio::sync::{mpsc, oneshot};
 
-use crate::daemon::protocol::{StreamChunk, Timings};
+use crate::daemon::protocol::{StreamItem, Timings};
 use crate::token::TokenId;
 use crate::{Context, Model, MullamaError, SamplerParams};
 
@@ -82,7 +82,7 @@ pub enum ReplyMode {
         tx: oneshot::Sender<Result<BatchOutcome, MullamaError>>,
     },
     Streaming {
-        tx: mpsc::Sender<StreamChunk>,
+        tx: mpsc::Sender<StreamItem>,
         request_id: Arc<str>,
         index: u32,
     },
@@ -137,7 +137,7 @@ impl BatcherHandle {
         task: BatchTask,
         request_id: Arc<str>,
         index: u32,
-    ) -> Result<mpsc::Receiver<StreamChunk>, MullamaError> {
+    ) -> Result<mpsc::Receiver<StreamItem>, MullamaError> {
         // Buffer a few chunks per slot so a transient slow consumer doesn't
         // block the scheduler tick — but small enough that a stuck consumer
         // surfaces as back-pressure quickly. 64 ≈ ~0.8s of generation at

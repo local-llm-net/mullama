@@ -14,6 +14,7 @@
 
 ### Fixed
 - Batched mode (the default on macOS): a reply that reached `max_tokens` lost the text of its last token, so `max_tokens: 1` returned an empty reply (#111).
+- A generation that fails after its stream opened ends with an error (an `error` event or line, by API) instead of `finish_reason: "stop"`, `done: true` or `message_stop`. Batched mode still ends such a reply as if it were complete (#112).
 - Streaming requests (`/v1/chat/completions`, `/api/chat` and the other text routes) with a prompt longer than the context window return the same HTTP error as without streaming, instead of 200 with an empty reply (#112).
 - Ollama routes (`/api/generate`, `/api/chat`, `/api/show`, `/api/copy`, `/api/delete`, `/api/embeddings`) accept a JSON body whatever its `Content-Type` (e.g. `curl -d`), as Ollama does, instead of answering 415 (#96).
 - `/v1/chat/completions` and `/v1/completions`: requests without a token limit are no longer cut off at 512 tokens; they run until the model stops or the context window is full, capped by `--max-tokens-limit`. `max_completion_tokens` is honoured (and wins over `max_tokens`), and `stop` can be a single string. A limit larger than the room left in the context window is reduced to fit instead of failing the request (#58).

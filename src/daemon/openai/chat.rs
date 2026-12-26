@@ -2,8 +2,6 @@ use axum::{
     extract::{Json, State},
     response::{sse::Event, IntoResponse, Response},
 };
-use futures::stream::StreamExt as _;
-use tokio_stream::wrappers::ReceiverStream;
 
 use super::error::ApiError;
 use super::helpers::{protocol_err_to_api, sse_response};
@@ -68,79 +66,64 @@ pub(super) async fn chat_completions(
 ///
 /// Shared by both text and vision chat completion streaming paths.
 fn chat_stream_to_sse(
-    rx: tokio::sync::mpsc::Receiver<crate::daemon::protocol::StreamChunk>,
+    rx: tokio::sync::mpsc::Receiver<crate::daemon::protocol::StreamItem>,
     request_id: String,
     model_alias: String,
 ) -> Response {
-    use futures::stream;
-
     let created = crate::daemon::protocol::unix_timestamp_secs();
-
-    let stream = ReceiverStream::new(rx);
-    let request_id_clone = request_id.clone();
-    let model_clone = model_alias.clone();
+    let event = move |delta: DeltaContent, finish_reason: Option<String>| {
+        let chunk = ChatCompletionChunk {
+            id: request_id.clone(),
+            object: "chat.completion.chunk".to_string(),
+            created,
+            model: model_alias.clone(),
+            // One choice per request: the choice index is always 0
+            // (`StreamChunk::index` counts chunks).
+            choices: vec![ChatChoiceDelta {
+                index: 0,
+                delta,
+                finish_reason,
+            }],
+        };
+        Event::default().data(serde_json::to_string(&chunk).unwrap_or_default())
+    };
+    let final_event = event.clone();
 
     let saw_tool_calls = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let saw_tool_calls_final = saw_tool_calls.clone();
 
-    let event_stream = stream
-        .map(move |chunk| {
+    sse_response(
+        rx,
+        move |chunk| {
             let has_tools = chunk.tool_calls.is_some();
             if has_tools {
                 saw_tool_calls.store(true, std::sync::atomic::Ordering::Relaxed);
             }
-            let sse_chunk = ChatCompletionChunk {
-                id: request_id_clone.clone(),
-                object: "chat.completion.chunk".to_string(),
-                created,
-                model: model_clone.clone(),
-                // One choice per request: the choice index is always 0
-                // (`chunk.index` counts chunks).
-                choices: vec![ChatChoiceDelta {
-                    index: 0,
-                    delta: DeltaContent {
-                        role: if chunk.index == 0 {
-                            Some("assistant".to_string())
-                        } else {
-                            None
-                        },
-                        content: if has_tools && chunk.delta.is_empty() {
-                            None
-                        } else {
-                            Some(chunk.delta)
-                        },
-                        tool_calls: chunk.tool_calls,
-                    },
-                    finish_reason: None,
-                }],
-            };
-            Event::default().data(serde_json::to_string(&sse_chunk).unwrap_or_default())
-        })
-        .chain(stream::once(async move {
+            event(
+                DeltaContent {
+                    role: (chunk.index == 0).then(|| "assistant".to_string()),
+                    content: (!has_tools || !chunk.delta.is_empty()).then_some(chunk.delta),
+                    tool_calls: chunk.tool_calls,
+                },
+                None,
+            )
+        },
+        move || {
             let finish = if saw_tool_calls_final.load(std::sync::atomic::Ordering::Relaxed) {
                 "tool_calls"
             } else {
                 "stop"
             };
-            let final_chunk = ChatCompletionChunk {
-                id: request_id,
-                object: "chat.completion.chunk".to_string(),
-                created,
-                model: model_alias,
-                choices: vec![ChatChoiceDelta {
-                    index: 0,
-                    delta: DeltaContent {
-                        role: None,
-                        content: None,
-                        tool_calls: None,
-                    },
-                    finish_reason: Some(finish.to_string()),
-                }],
-            };
-            Event::default().data(serde_json::to_string(&final_chunk).unwrap_or_default())
-        }));
-
-    sse_response(event_stream)
+            final_event(
+                DeltaContent {
+                    role: None,
+                    content: None,
+                    tool_calls: None,
+                },
+                Some(finish.to_string()),
+            )
+        },
+    )
 }
 
 async fn chat_completions_stream(
@@ -168,4 +151,54 @@ async fn chat_completions_vision_stream(
         .map_err(protocol_err_to_api)?;
 
     Ok(chat_stream_to_sse(rx, request_id, model_alias))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::daemon::protocol::{StreamChunk, StreamItem};
+
+    async fn body(items: Vec<StreamItem>) -> String {
+        let (tx, rx) = tokio::sync::mpsc::channel(8);
+        for item in items {
+            tx.send(item).await.unwrap();
+        }
+        drop(tx);
+        let response = chat_stream_to_sse(rx, "id".into(), "m".into());
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    }
+
+    fn chunk(delta: &str) -> StreamItem {
+        Ok(StreamChunk {
+            request_id: std::sync::Arc::from("id"),
+            index: 0,
+            delta: delta.into(),
+            token_id: 0,
+            thinking: None,
+            tool_calls: None,
+        })
+    }
+
+    #[tokio::test]
+    async fn a_failed_generation_ends_with_an_error_and_not_as_a_finished_reply() {
+        let body = body(vec![chunk("Half"), Err("decode failed".into())]).await;
+        assert!(body.contains(r#""content":"Half""#), "{body}");
+        assert!(
+            body.contains(r#"data: {"error":{"message":"decode failed","type":"api_error""#),
+            "{body}"
+        );
+        assert!(!body.contains(r#""finish_reason":"stop""#), "{body}");
+        assert!(!body.contains("[DONE]"), "{body}");
+    }
+
+    #[tokio::test]
+    async fn a_complete_generation_ends_with_a_finish_reason_and_done() {
+        let body = body(vec![chunk("Hi")]).await;
+        assert!(body.contains(r#""finish_reason":"stop""#), "{body}");
+        assert!(body.trim_end().ends_with("data: [DONE]"), "{body}");
+        assert!(!body.contains(r#""error""#), "{body}");
+    }
 }
