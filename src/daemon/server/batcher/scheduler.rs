@@ -693,24 +693,23 @@ impl BatchScheduler {
             let stop_seqs: &Vec<String> = &task.stop_sequences;
             // Re-borrow so the long-lived `task` doesn't keep `slot` aliased.
             let state = &mut slot.state;
-            let mut finished = false;
 
             // Match the legacy `generate_tokens` (common.rs) semantics:
             // - EOG terminates immediately, with the token *counted* but its
             //   text *not* appended (special=false on token_to_str hides it
             //   anyway). This matches ollama's `eval_count` convention.
+            // - Reaching `max_tokens` also terminates, but that last token is
+            //   ordinary output: its text *is* appended and streamed.
             // - special=false on token_to_str so special tokens (chat-template
             //   markers, EOG) don't leak into the response text.
+            let mut generated_len = 0;
             if let SlotState::Generating { generated, .. } = state {
                 generated.push(token);
-                if generated.len() as u32 >= max_tokens {
-                    finished = true;
-                }
+                generated_len = generated.len();
             }
-            if self.model.token_is_eog(token) {
-                finished = true;
-            }
-            if !finished {
+            let step = after_sample(self.model.token_is_eog(token), generated_len, max_tokens);
+            let mut finished = step.finished;
+            if step.emit_text {
                 let new_piece = self
                     .model
                     .token_to_str(token, 0, render_special)
@@ -754,6 +753,25 @@ impl BatchScheduler {
         let _ = overhead_pre;
         self.stats.record(&tstats);
         Ok(())
+    }
+}
+
+/// What to do with a token that was just sampled and counted.
+#[derive(Debug, PartialEq, Eq)]
+struct AfterSample {
+    /// Append the token's text to the reply (and stream it).
+    emit_text: bool,
+    /// The slot is done after this token.
+    finished: bool,
+}
+
+/// An end token stops the slot and has no text. The token that reaches
+/// `max_tokens` stops it too, but its text is still part of the reply. With a
+/// limit of 0 one token is still sampled, and it has no place in the reply.
+fn after_sample(is_eog: bool, generated_len: usize, max_tokens: u32) -> AfterSample {
+    AfterSample {
+        emit_text: !is_eog && generated_len <= max_tokens as usize,
+        finished: is_eog || generated_len >= max_tokens as usize,
     }
 }
 
@@ -809,5 +827,40 @@ mod cap_tests {
             assert!(message.contains("exceeds context window"), "{}", message);
             assert!(message.contains(&prompt_len.to_string()), "{}", message);
         }
+    }
+}
+
+#[cfg(test)]
+mod after_sample_tests {
+    use super::after_sample;
+
+    /// Text of a reply when the model samples `tokens` (`None` = end token).
+    fn reply(tokens: &[Option<&str>], max_tokens: u32) -> (String, usize) {
+        let mut text = String::new();
+        for (i, token) in tokens.iter().enumerate() {
+            let step = after_sample(token.is_none(), i + 1, max_tokens);
+            if step.emit_text {
+                text.push_str(token.unwrap_or_default());
+            }
+            if step.finished {
+                return (text, i + 1);
+            }
+        }
+        (text, tokens.len())
+    }
+
+    #[test]
+    fn keeps_the_token_that_reaches_the_limit() {
+        let tokens = [Some("Here"), Some("'s"), Some(" a")];
+        assert_eq!(reply(&tokens, 1), ("Here".to_string(), 1));
+        assert_eq!(reply(&tokens, 2), ("Here's".to_string(), 2));
+        assert_eq!(reply(&tokens, 0), (String::new(), 1));
+    }
+
+    #[test]
+    fn counts_the_end_token_without_its_text() {
+        let tokens = [Some("Hi"), None, Some("x")];
+        assert_eq!(reply(&tokens, 10), ("Hi".to_string(), 2));
+        assert_eq!(reply(&tokens, 2), ("Hi".to_string(), 2));
     }
 }
