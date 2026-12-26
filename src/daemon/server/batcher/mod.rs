@@ -183,7 +183,7 @@ pub fn spawn(
     let handle = BatcherHandle {
         tx,
         model: model.clone(),
-        n_ctx: context.n_ctx_seq() as usize,
+        n_ctx: scheduler::slot_window(&model, &context),
     };
     tokio::spawn(async move {
         let mut sched = BatchScheduler::new(model, context, n_slots, rx, shutdown, memory_monitor);

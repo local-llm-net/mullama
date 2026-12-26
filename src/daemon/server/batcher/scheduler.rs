@@ -339,15 +339,13 @@ impl BatchScheduler {
     }
 
     fn assign_to_first_idle(&mut self, mut task: BatchTask) -> bool {
-        // Pre-flight overflow guard. Each slot has its own share of the KV
-        // cache (all of it when `kv_unified` is set). A prompt that leaves no
-        // room to generate should fail fast with a clear error rather than
-        // crash `llama_decode` deep in the tick (which produces the cryptic
-        // "decode: failed to find a memory slot for batch of size N").
-        // Otherwise generation is capped at the room left in the context
-        // window, as llama-server does: requests without a limit run until
-        // the model stops or the context is full.
-        let n_ctx = self.context.n_ctx_seq() as usize;
+        // Pre-flight overflow guard. A prompt that leaves no room to generate
+        // should fail fast with a clear error rather than crash `llama_decode`
+        // deep in the tick (which produces the cryptic "decode: failed to find
+        // a memory slot for batch of size N"). Otherwise generation is capped
+        // at the room left in the slot's window, as llama-server does: requests
+        // without a limit run until the model stops or the window is full.
+        let n_ctx = slot_window(&self.model, &self.context);
         let prompt_len = task.prompt_tokens.len();
         if let Err(e) = check_prompt_fits(prompt_len, n_ctx) {
             reply_err(task.reply, e);
@@ -756,6 +754,17 @@ impl BatchScheduler {
         let _ = overhead_pre;
         self.stats.record(&tstats);
         Ok(())
+    }
+}
+
+/// Context window of one slot, in tokens. Each slot has its own share of the KV
+/// cache (all of it when `kv_unified` is set). A recurrent-only model has no KV
+/// cache to share: its state has the same size whatever the prompt length.
+pub(crate) fn slot_window(model: &Model, context: &Context) -> usize {
+    if model.is_recurrent() {
+        context.n_ctx() as usize
+    } else {
+        context.n_ctx_seq() as usize
     }
 }
 
