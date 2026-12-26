@@ -15,9 +15,10 @@ use futures::stream::StreamExt as _;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::AtomicU64;
 use std::sync::Arc;
-use tokio_stream::wrappers::ReceiverStream;
+use tokio::sync::mpsc::Receiver;
 
 use super::openai::AppState;
+use super::protocol::StreamItem;
 use super::server::Daemon;
 
 // ============================================================================
@@ -276,6 +277,45 @@ pub fn create_ollama_router(daemon: Arc<Daemon>) -> Router {
 // Handlers
 // ============================================================================
 
+fn ndjson_line(value: &impl Serialize) -> String {
+    format!("{}\n", serde_json::to_string(value).unwrap_or_default())
+}
+
+/// Build an NDJSON response from a generation: one line per chunk, then the
+/// `done` line with the number of chunks. If the generation fails, the stream
+/// ends with an `error` line instead, as Ollama does.
+fn ndjson_response(
+    rx: Receiver<StreamItem>,
+    on_text: impl FnMut(String) -> String + Send + 'static,
+    done: impl FnOnce(u32) -> String + Send + 'static,
+) -> Response {
+    let lines = futures::stream::unfold(
+        (rx, on_text, Some(done), 0u32),
+        |(mut rx, mut on_text, mut done, mut count)| async move {
+            done.as_ref()?;
+            let line = match rx.recv().await {
+                Some(Ok(chunk)) => {
+                    count += 1;
+                    on_text(chunk.delta)
+                }
+                Some(Err(message)) => {
+                    done = None;
+                    ndjson_line(&serde_json::json!({ "error": message }))
+                }
+                None => (done.take()?)(count),
+            };
+            Some((line, (rx, on_text, done, count)))
+        },
+    )
+    .map(Ok::<_, std::convert::Infallible>);
+
+    Response::builder()
+        .header("content-type", "application/x-ndjson")
+        .body(Body::from_stream(lines))
+        .unwrap()
+        .into_response()
+}
+
 async fn ollama_generate(
     State(daemon): State<AppState>,
     OllamaJson(req): OllamaJson<OllamaGenerateRequest>,
@@ -318,84 +358,31 @@ async fn ollama_generate(
 
         match daemon.handle_completion_streaming(params).await {
             Ok((rx, prompt_tokens, _request_id, model_name)) => {
-                let model_name = Arc::new(model_name);
-                let model_alias = Arc::new(model_alias);
-                let ndjson_body = futures::stream::unfold(
-                    (
-                        ReceiverStream::new(rx),
-                        false,
-                        model_name,
-                        model_alias,
-                        prompt_tokens,
-                        0u32,
-                    ),
-                    |(
-                        mut stream,
-                        finished,
-                        model_name,
-                        model_alias,
-                        prompt_tokens,
-                        mut token_count,
-                    )| async move {
-                        if finished {
-                            return None;
-                        }
-                        if let Some(chunk) = stream.next().await {
-                            token_count += 1;
-                            let resp = OllamaGenerateResponse {
-                                model: model_name.to_string(),
-                                response: chunk.delta,
-                                done: false,
-                                total_duration: None,
-                                load_duration: None,
-                                prompt_eval_count: Some(prompt_tokens),
-                                eval_count: None,
-                            };
-                            Some((
-                                format!("{}\n", serde_json::to_string(&resp).unwrap_or_default()),
-                                (
-                                    stream,
-                                    false,
-                                    model_name,
-                                    model_alias,
-                                    prompt_tokens,
-                                    token_count,
-                                ),
-                            ))
-                        } else {
-                            let final_resp = OllamaGenerateResponse {
-                                model: model_alias.to_string(),
-                                response: String::new(),
-                                done: true,
-                                total_duration: None,
-                                load_duration: None,
-                                prompt_eval_count: Some(prompt_tokens),
-                                eval_count: Some(token_count),
-                            };
-                            Some((
-                                format!(
-                                    "{}\n",
-                                    serde_json::to_string(&final_resp).unwrap_or_default()
-                                ),
-                                (
-                                    stream,
-                                    true,
-                                    model_name,
-                                    model_alias,
-                                    prompt_tokens,
-                                    token_count,
-                                ),
-                            ))
-                        }
+                return ndjson_response(
+                    rx,
+                    move |text| {
+                        ndjson_line(&OllamaGenerateResponse {
+                            model: model_name.clone(),
+                            response: text,
+                            done: false,
+                            total_duration: None,
+                            load_duration: None,
+                            prompt_eval_count: Some(prompt_tokens),
+                            eval_count: None,
+                        })
                     },
-                )
-                .map(Ok::<_, std::convert::Infallible>);
-
-                return Response::builder()
-                    .header("content-type", "application/x-ndjson")
-                    .body(Body::from_stream(ndjson_body))
-                    .unwrap()
-                    .into_response();
+                    move |token_count| {
+                        ndjson_line(&OllamaGenerateResponse {
+                            model: model_alias,
+                            response: String::new(),
+                            done: true,
+                            total_duration: None,
+                            load_duration: None,
+                            prompt_eval_count: Some(prompt_tokens),
+                            eval_count: Some(token_count),
+                        })
+                    },
+                );
             }
             Err(e) => {
                 let error_msg =
@@ -525,92 +512,39 @@ async fn ollama_chat(
 
         match daemon.handle_completion_streaming(params).await {
             Ok((rx, prompt_tokens, _request_id, model_name)) => {
-                let model_name = Arc::new(model_name);
-                let model_alias = Arc::new(model_alias);
-                let ndjson_body = futures::stream::unfold(
-                    (
-                        ReceiverStream::new(rx),
-                        false,
-                        model_name,
-                        model_alias,
-                        prompt_tokens,
-                        0u32,
-                    ),
-                    |(
-                        mut stream,
-                        finished,
-                        model_name,
-                        model_alias,
-                        prompt_tokens,
-                        mut token_count,
-                    )| async move {
-                        if finished {
-                            return None;
-                        }
-                        if let Some(chunk) = stream.next().await {
-                            token_count += 1;
-                            let resp = OllamaChatResponse {
-                                model: model_name.to_string(),
-                                message: Some(OllamaChatMessage {
-                                    role: "assistant".to_string(),
-                                    content: chunk.delta,
-                                    tool_calls: None,
-                                    tool_name: None,
-                                }),
-                                done: false,
-                                total_duration: None,
-                                prompt_eval_count: Some(prompt_tokens),
-                                eval_count: None,
-                            };
-                            Some((
-                                format!("{}\n", serde_json::to_string(&resp).unwrap_or_default()),
-                                (
-                                    stream,
-                                    false,
-                                    model_name,
-                                    model_alias,
-                                    prompt_tokens,
-                                    token_count,
-                                ),
-                            ))
-                        } else {
-                            let final_resp = OllamaChatResponse {
-                                model: model_alias.to_string(),
-                                message: Some(OllamaChatMessage {
-                                    role: "assistant".to_string(),
-                                    content: String::new(),
-                                    tool_calls: None,
-                                    tool_name: None,
-                                }),
-                                done: true,
-                                total_duration: None,
-                                prompt_eval_count: Some(prompt_tokens),
-                                eval_count: Some(token_count),
-                            };
-                            Some((
-                                format!(
-                                    "{}\n",
-                                    serde_json::to_string(&final_resp).unwrap_or_default()
-                                ),
-                                (
-                                    stream,
-                                    true,
-                                    model_name,
-                                    model_alias,
-                                    prompt_tokens,
-                                    token_count,
-                                ),
-                            ))
-                        }
+                return ndjson_response(
+                    rx,
+                    move |text| {
+                        ndjson_line(&OllamaChatResponse {
+                            model: model_name.clone(),
+                            message: Some(OllamaChatMessage {
+                                role: "assistant".to_string(),
+                                content: text,
+                                tool_calls: None,
+                                tool_name: None,
+                            }),
+                            done: false,
+                            total_duration: None,
+                            prompt_eval_count: Some(prompt_tokens),
+                            eval_count: None,
+                        })
                     },
-                )
-                .map(Ok::<_, std::convert::Infallible>);
-
-                return Response::builder()
-                    .header("content-type", "application/x-ndjson")
-                    .body(Body::from_stream(ndjson_body))
-                    .unwrap()
-                    .into_response();
+                    move |token_count| {
+                        ndjson_line(&OllamaChatResponse {
+                            model: model_alias,
+                            message: Some(OllamaChatMessage {
+                                role: "assistant".to_string(),
+                                content: String::new(),
+                                tool_calls: None,
+                                tool_name: None,
+                            }),
+                            done: true,
+                            total_duration: None,
+                            prompt_eval_count: Some(prompt_tokens),
+                            eval_count: Some(token_count),
+                        })
+                    },
+                );
             }
             Err(e) => {
                 let error_msg =
@@ -1042,6 +976,37 @@ fn options_to_sampler_params(options: &Option<OllamaOptions>) -> crate::SamplerP
 mod tests {
     use super::*;
     use axum::http::{header, Request as HttpRequest, StatusCode};
+
+    #[tokio::test]
+    async fn a_failed_generation_ends_with_an_error_line_and_not_as_done() {
+        let chunk = crate::daemon::protocol::StreamChunk {
+            request_id: Arc::from("id"),
+            index: 0,
+            delta: "Half".into(),
+            token_id: 0,
+            thinking: None,
+            tool_calls: None,
+        };
+        for (last, expected) in [
+            (
+                Some(Err("decode failed".to_string())),
+                "Half\n{\"error\":\"decode failed\"}\n",
+            ),
+            (None, "Half\ndone 1\n"),
+        ] {
+            let (tx, rx) = tokio::sync::mpsc::channel(4);
+            tx.send(Ok(chunk.clone())).await.unwrap();
+            if let Some(item) = last {
+                tx.send(item).await.unwrap();
+            }
+            drop(tx);
+            let response = ndjson_response(rx, |t| t + "\n", |n| format!("done {n}\n"));
+            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            assert_eq!(bytes, expected);
+        }
+    }
 
     /// Run the extractor on a request and return the parsed name, or the
     /// rejection's status and body.
