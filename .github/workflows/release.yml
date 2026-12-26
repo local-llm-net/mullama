@@ -232,7 +232,7 @@ jobs:
 
       - name: Install CUDA toolkit
         if: matrix.cuda == true
-        uses: Jimver/cuda-toolkit@9b295696791d75d658d8de64c4a85097ad8abeaf # v0.2.16
+        uses: Jimver/cuda-toolkit@b8bf9c6c28f8a92fbb04dcfcaee872e60c57462d # v0.2.36
         with:
           cuda: '12.4.0'
           method: 'network'
@@ -460,7 +460,7 @@ jobs:
 
       - name: Install CUDA toolkit
         if: matrix.cuda == true
-        uses: Jimver/cuda-toolkit@9b295696791d75d658d8de64c4a85097ad8abeaf # v0.2.16
+        uses: Jimver/cuda-toolkit@b8bf9c6c28f8a92fbb04dcfcaee872e60c57462d # v0.2.36
         with:
           cuda: '12.4.0'
           method: 'network'
