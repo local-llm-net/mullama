@@ -339,25 +339,18 @@ impl BatchScheduler {
     }
 
     fn assign_to_first_idle(&mut self, mut task: BatchTask) -> bool {
-        // Pre-flight overflow guard: under `kv_unified=true` (the mullama
-        // default), all seq_ids share a single n_ctx-cell KV pool. A prompt
-        // that leaves no room to generate should fail fast with a clear
-        // error rather than crash `llama_decode` deep in the tick (which
-        // produces the cryptic "decode: failed to find a memory slot for
-        // batch of size N"). Otherwise generation is capped at the room left
-        // in the context window, as llama-server does: requests without a
-        // limit run until the model stops or the context is full.
-        let n_ctx = self.context.n_ctx() as usize;
+        // Pre-flight overflow guard. Each slot has its own share of the KV
+        // cache (all of it when `kv_unified` is set). A prompt that leaves no
+        // room to generate should fail fast with a clear error rather than
+        // crash `llama_decode` deep in the tick (which produces the cryptic
+        // "decode: failed to find a memory slot for batch of size N").
+        // Otherwise generation is capped at the room left in the context
+        // window, as llama-server does: requests without a limit run until
+        // the model stops or the context is full.
+        let n_ctx = self.context.n_ctx_seq() as usize;
         let prompt_len = task.prompt_tokens.len();
-        if prompt_len >= n_ctx {
-            reply_err(
-                task.reply,
-                MullamaError::OperationFailed(format!(
-                    "request exceeds context window: prompt {} tokens >= n_ctx {}; \
-                     set `session_keep_turns` to enable sliding-window pruning or raise `-c <N>`",
-                    prompt_len, n_ctx
-                )),
-            );
+        if let Err(e) = check_prompt_fits(prompt_len, n_ctx) {
+            reply_err(task.reply, e);
             return true; // task handled (errored); keep scheduler running
         }
         task.max_tokens = cap_to_context(task.max_tokens, prompt_len, n_ctx);
@@ -766,6 +759,21 @@ impl BatchScheduler {
     }
 }
 
+/// Reject a prompt that leaves no room to generate in the context window.
+///
+/// Streaming requests call this before the stream opens, because a stream that
+/// has started can no longer report an HTTP error.
+pub(crate) fn check_prompt_fits(prompt_len: usize, n_ctx: usize) -> Result<(), MullamaError> {
+    if prompt_len < n_ctx {
+        return Ok(());
+    }
+    Err(MullamaError::OperationFailed(format!(
+        "request exceeds context window: prompt {} tokens >= n_ctx {}; \
+         set `session_keep_turns` to enable sliding-window pruning or raise `-c <N>`",
+        prompt_len, n_ctx
+    )))
+}
+
 /// Cap `max_tokens` to the room a prompt of `prompt_len` tokens leaves in an
 /// `n_ctx`-token context window.
 pub(crate) fn cap_to_context(max_tokens: u32, prompt_len: usize, n_ctx: usize) -> u32 {
@@ -775,12 +783,22 @@ pub(crate) fn cap_to_context(max_tokens: u32, prompt_len: usize, n_ctx: usize) -
 
 #[cfg(test)]
 mod cap_tests {
-    use super::cap_to_context;
+    use super::{cap_to_context, check_prompt_fits};
 
     #[test]
     fn caps_at_the_room_left_in_the_context() {
         assert_eq!(cap_to_context(4096, 100, 2048), 1948);
         assert_eq!(cap_to_context(50, 100, 2048), 50);
         assert_eq!(cap_to_context(10, 2048, 2048), 0);
+    }
+
+    #[test]
+    fn rejects_a_prompt_that_leaves_no_room_to_generate() {
+        assert!(check_prompt_fits(2047, 2048).is_ok());
+        for prompt_len in [2048, 3610] {
+            let message = check_prompt_fits(prompt_len, 2048).unwrap_err().to_string();
+            assert!(message.contains("exceeds context window"), "{}", message);
+            assert!(message.contains(&prompt_len.to_string()), "{}", message);
+        }
     }
 }
