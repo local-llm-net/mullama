@@ -37,6 +37,54 @@ function Get-LatestVersion {
     }
 }
 
+function Install-VerifiedBinary($Source, $Version) {
+    $dest = Join-Path $InstallDir "$BinaryName.exe"
+    $next = Join-Path $InstallDir "mullama-$([guid]::NewGuid()).exe"
+    try {
+        Copy-Item -LiteralPath $Source -Destination $next
+        $actual = & $next --version
+        if ($LASTEXITCODE -ne 0 -or "$actual".Trim() -ne "$BinaryName $Version") {
+            throw "Downloaded executable failed version check: expected $BinaryName $Version."
+        }
+        if (Test-Path -LiteralPath $dest) {
+            if ((Get-FileHash -LiteralPath $dest).Hash -eq (Get-FileHash -LiteralPath $next).Hash) {
+                Write-Info "Already up to date."
+                return
+            }
+            if (Get-Process -Name $BinaryName -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $dest }) {
+                throw "Mullama is running. Stop the daemon and close Mullama, then retry the update."
+            }
+            # Same-volume replacement keeps the current executable intact while staging.
+            # Windows PowerShell 5.1 converts $null to an invalid empty backup path.
+            [IO.File]::Replace($next, $dest, [System.Management.Automation.Language.NullString]::Value)
+        } else {
+            [IO.File]::Move($next, $dest)
+        }
+    } finally {
+        Remove-Item -LiteralPath $next -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Get-ReleaseTarget($Target) {
+    # Vulkan releases also include the CPU backend. Windows must be able to
+    # load vulkan-1.dll before the executable can inspect the actual adapters.
+    $loader = Test-Path -LiteralPath "$env:SystemRoot\System32\vulkan-1.dll"
+    switch ($env:MULLAMA_BACKEND) {
+        'cpu' { return $Target }
+        'vulkan' {
+            if (!$loader) { throw 'Vulkan loader missing. Install a Vulkan driver or select cpu.' }
+            return "$Target-vulkan"
+        }
+        default {
+            if ($env:MULLAMA_BACKEND -and $env:MULLAMA_BACKEND -ne 'auto') {
+                throw 'MULLAMA_BACKEND must be auto, cpu or vulkan.'
+            }
+            if ($loader) { return "$Target-vulkan" }
+            return $Target
+        }
+    }
+}
+
 # Download and extract
 function Install-Mullama {
     param($Version, $Target)
@@ -53,7 +101,12 @@ function Install-Mullama {
         $zipPath = Join-Path $tempDir $filename
         Invoke-WebRequest -Uri $downloadUrl -OutFile $zipPath -UseBasicParsing
 
-        Write-Success "Downloaded successfully"
+        Invoke-WebRequest -Uri "$downloadUrl.sha256" -OutFile "$zipPath.sha256" -UseBasicParsing
+        $expected = ((Get-Content -LiteralPath "$zipPath.sha256" -Raw).Trim() -split '\s+')[0]
+        if ($expected -notmatch '^[a-fA-F0-9]{64}$' -or (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash -ne $expected) {
+            throw "SHA256 mismatch for $filename. Installation cancelled."
+        }
+        Write-Success "Verified download"
 
         Write-Info "Extracting..."
         Expand-Archive -Path $zipPath -DestinationPath $tempDir -Force
@@ -67,9 +120,9 @@ function Install-Mullama {
         $stagedExe = Join-Path (Join-Path $tempDir $stage) "$BinaryName.exe"
         $rootExe   = Join-Path $tempDir "$BinaryName.exe"
         if (Test-Path $stagedExe) {
-            Copy-Item -Path $stagedExe -Destination $InstallDir -Force
+            Install-VerifiedBinary $stagedExe $Version
         } elseif (Test-Path $rootExe) {
-            Copy-Item -Path $rootExe -Destination $InstallDir -Force
+            Install-VerifiedBinary $rootExe $Version
         } else {
             Write-Err "Binary not found in archive (looked in $stage\ and root)"
         }
@@ -86,35 +139,21 @@ function Install-Mullama {
 function Update-Path {
     $currentPath = [Environment]::GetEnvironmentVariable("Path", "User")
 
-    if ($currentPath -notlike "*$InstallDir*") {
+    if (($currentPath -split ';').TrimEnd('\') -notcontains $InstallDir.TrimEnd('\')) {
         Write-Info "Adding $InstallDir to PATH..."
-        $newPath = "$currentPath;$InstallDir"
+        $newPath = (@($currentPath, $InstallDir) | Where-Object { $_ }) -join ';'
         [Environment]::SetEnvironmentVariable("Path", $newPath, "User")
 
         # Also update current session
-        $env:Path = "$env:Path;$InstallDir"
+        if (($env:Path -split ';') -notcontains $InstallDir) {
+            $env:Path = "$env:Path;$InstallDir"
+        }
 
         Write-Success "Added to PATH"
         Write-Warn "You may need to restart your terminal for PATH changes to take effect"
     } else {
         Write-Info "$InstallDir is already in PATH"
     }
-}
-
-# Verify installation
-function Test-Installation {
-    $exePath = Join-Path $InstallDir "$BinaryName.exe"
-    if (Test-Path $exePath) {
-        try {
-            $version = & $exePath --version 2>&1
-            Write-Success "Installation verified: $version"
-            return $true
-        } catch {
-            Write-Warn "Binary exists but couldn't get version"
-            return $true
-        }
-    }
-    return $false
 }
 
 # Print success message
@@ -142,18 +181,14 @@ function Main {
     Write-Host "================================" -ForegroundColor Cyan
     Write-Host ""
 
-    $target = Get-Target
+    $target = Get-ReleaseTarget (Get-Target)
     Write-Info "Detected target: $target"
 
     $version = Get-LatestVersion
     Install-Mullama -Version $version -Target $target
     Update-Path
 
-    if (Test-Installation) {
-        Show-SuccessMessage
-    } else {
-        Write-Err "Installation verification failed"
-    }
+    Show-SuccessMessage
 }
 
-Main
+if ($MyInvocation.InvocationName -ne '.') { Main }

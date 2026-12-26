@@ -60,6 +60,37 @@ impl ModelManager {
             )));
         }
 
+        if config.gpu_layers != crate::daemon::hardware::AUTO_GPU_LAYERS {
+            return Box::pin(self.load_on_device(config, None)).await;
+        }
+        let mut config = config;
+        let path = config.path.clone();
+        let ctx = config.context_size;
+        let pool = config.context_pool_size.max(1);
+        let extra = usize::from(std::env::var("MULLAMA_BATCHED").as_deref() == Ok("1"));
+        let choice = tokio::task::spawn_blocking(move || {
+            crate::daemon::hardware::select(&path, ctx, pool.saturating_add(extra))
+        })
+        .await
+        .map_err(|e| MullamaError::OperationFailed(format!("Hardware detection failed: {e}")))?;
+        if let Some((gpu, layers)) = choice {
+            config.gpu_layers = layers;
+            tracing::info!(device = %gpu.name, backend = %gpu.backend, layers, pool, threads = config.threads, "Automatic GPU selection");
+            match Box::pin(self.load_on_device(config.clone(), Some(gpu.index))).await {
+                Ok(info) => return Ok(info),
+                Err(err) => tracing::warn!(%err, "Automatic GPU load failed; retrying on CPU"),
+            }
+        }
+        config.gpu_layers = 0;
+        tracing::info!(pool, threads = config.threads, "Automatic CPU selection");
+        Box::pin(self.load_on_device(config, None)).await
+    }
+
+    async fn load_on_device(
+        &self,
+        config: ModelLoadConfig,
+        device: Option<usize>,
+    ) -> Result<ModelInfo, MullamaError> {
         let mut model_params = ModelParams {
             n_gpu_layers: config.gpu_layers,
             ..ModelParams::default()
@@ -96,7 +127,7 @@ impl ModelManager {
 
         let load_result =
             tokio::task::spawn_blocking(move || -> Result<LoadedCore, MullamaError> {
-                let model = Arc::new(Model::load_with_params(&path, model_params)?);
+                let model = Arc::new(Model::load_on_device(&path, model_params, device)?);
 
                 let mut ctx_params = ContextParams {
                     n_ctx: context_size,

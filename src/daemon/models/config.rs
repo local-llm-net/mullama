@@ -10,12 +10,13 @@
 /// (one `llama_decode` interleaving `n_seq_max>1` sessions, matching ollama's
 /// design), pool=1 is the only stable concurrency story on Metal.
 ///
+/// Windows starts with one context to avoid allocating four KV caches up front.
 /// Elsewhere we keep the historical default of 4. On CUDA/ROCm each context
 /// gets its own CUDA stream and the GPU schedules them in parallel, so the
 /// queue-serialization pathology doesn't apply.
-#[cfg(target_os = "macos")]
+#[cfg(any(windows, target_os = "macos"))]
 pub const DEFAULT_CONTEXT_POOL_SIZE: usize = 1;
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub const DEFAULT_CONTEXT_POOL_SIZE: usize = 4;
 
 pub(super) fn detect_quantization_from_path(path: &str) -> Option<String> {
@@ -95,9 +96,17 @@ impl ModelLoadConfig {
         Self {
             alias: alias.into(),
             path: path.into(),
-            gpu_layers: 0,
+            gpu_layers: if cfg!(windows) {
+                crate::daemon::hardware::AUTO_GPU_LAYERS
+            } else {
+                0
+            },
             context_size: 4096,
-            threads: num_cpus::get() as i32,
+            threads: if cfg!(windows) {
+                crate::daemon::hardware::default_threads()
+            } else {
+                num_cpus::get() as i32
+            },
             context_pool_size: DEFAULT_CONTEXT_POOL_SIZE,
             mmproj_path: None,
             model_config: None,

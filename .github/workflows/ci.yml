@@ -206,6 +206,21 @@ jobs:
       - name: cargo test --lib --features daemon
         run: cargo test --lib --features daemon
 
+      - name: Windows daemon lifecycle and HTTP smoke test
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 3
+        run: ./scripts/test-daemon-windows.ps1 -Binary "$env:CARGO_TARGET_DIR\debug\mullama.exe"
+
+      - name: Windows hardware CLI defaults and overrides
+        if: runner.os == 'Windows'
+        run: cargo test --bin mullama --features daemon hardware_tests
+
+      - name: Windows upgrade and failed-update checks
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/test-update-windows.ps1 -Binary "$env:CARGO_TARGET_DIR\debug\mullama.exe"
+
   smoke-bindings:
     name: Smoke build bindings
     runs-on: ubuntu-24.04

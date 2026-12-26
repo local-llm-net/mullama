@@ -245,9 +245,8 @@ pub(crate) async fn copy_model(
         if src_path.is_file() {
             std::fs::copy(&src_path, &dest_path)?;
         } else if src_path.is_symlink() {
-            let target = std::fs::read_link(&src_path)?;
             #[cfg(unix)]
-            std::os::unix::fs::symlink(&target, &dest_path)?;
+            std::os::unix::fs::symlink(std::fs::read_link(&src_path)?, &dest_path)?;
             #[cfg(windows)]
             std::fs::copy(&src_path, &dest_path)?;
         }

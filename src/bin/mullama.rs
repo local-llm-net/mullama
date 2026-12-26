@@ -107,7 +107,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Print errors with Display (not the Debug form `main` would use), so
     // multi-line hints stay readable.
-    if let Err(e) = commands::run(cli).await {
+    if let Err(e) = Box::pin(commands::run(cli)).await {
         eprintln!("Error: {}", e);
         std::process::exit(1);
     }

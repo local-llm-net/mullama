@@ -10,6 +10,39 @@ use super::{
 
 pub(crate) async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
     match cli.command {
+        Commands::Hardware => {
+            use mullama::daemon::hardware;
+            let devices = hardware::gpus();
+            println!(
+                "CPU: {} physical cores, {} logical CPUs",
+                num_cpus::get_physical(),
+                num_cpus::get()
+            );
+            if let Some((used, total)) = mullama::memory_monitor::get_system_memory() {
+                println!(
+                    "RAM: {} MiB available / {} MiB total",
+                    total.saturating_sub(used) >> 20,
+                    total >> 20
+                );
+            }
+            println!(
+                "Defaults: {} threads, {} context(s)",
+                hardware::default_threads(),
+                mullama::daemon::DEFAULT_CONTEXT_POOL_SIZE
+            );
+            if devices.is_empty() {
+                println!("CPU only: no GPU available to this build. For GPU support use a compatible Vulkan or CUDA build.");
+            }
+            for gpu in devices {
+                println!(
+                    "{}: {} ({} MiB free / {} MiB total)",
+                    gpu.backend,
+                    gpu.name,
+                    gpu.free_bytes >> 20,
+                    gpu.total_bytes >> 20
+                );
+            }
+        }
         Commands::List { verbose, json } => {
             list_all_models(verbose, json).await?;
         }
@@ -83,7 +116,8 @@ pub(crate) async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 Some(socket.unwrap_or_else(default_serve_socket))
             };
-            run_server(
+            // Keep the server future off the Windows main thread's small stack.
+            Box::pin(run_server(
                 model,
                 mmproj,
                 socket,
@@ -122,7 +156,7 @@ pub(crate) async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                     name: remote_name,
                     no_mdns,
                 },
-            )
+            ))
             .await?;
         }
         Commands::Chat { socket, timeout } => {

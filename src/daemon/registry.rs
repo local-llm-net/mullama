@@ -91,6 +91,14 @@ pub struct ParsedModelSpec {
     pub alias: Option<ModelAlias>,
 }
 
+/// Split an explicit `alias:path` without treating a Windows drive as an alias.
+pub fn split_model_alias(spec: &str) -> Option<(&str, &str)> {
+    if cfg!(windows) && std::path::Path::new(spec).is_absolute() {
+        return None;
+    }
+    spec.split_once(':')
+}
+
 impl ModelRegistry {
     /// Create an empty registry
     pub fn new() -> Self {
@@ -500,6 +508,22 @@ q8 = ["Q8_0"]
 default_order = ["Q4_K_M", "Q4_K_S"]
 "#;
         ModelRegistry::from_toml(toml).expect("inline test registry must parse")
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn model_alias_preserves_drive_letters() {
+        for path in [
+            r"C:\my models\test.gguf",
+            "d:/test.gguf",
+            r"\\?\C:\test.gguf",
+        ] {
+            assert_eq!(split_model_alias(path), None);
+            assert_eq!(
+                split_model_alias(&format!("local:{path}")),
+                Some(("local", path))
+            );
+        }
     }
 
     #[test]

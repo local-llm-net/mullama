@@ -109,11 +109,15 @@ impl Daemon {
         };
 
         let mut config = ModelLoadConfig::new(&params.alias, &params.path)
-            .gpu_layers(if params.gpu_layers == 0 {
-                md.gpu_layers
-            } else {
-                params.gpu_layers
-            })
+            .gpu_layers(
+                if params.gpu_layers == crate::daemon::hardware::AUTO_GPU_LAYERS
+                    || (!cfg!(windows) && params.gpu_layers == 0)
+                {
+                    md.gpu_layers
+                } else {
+                    params.gpu_layers
+                },
+            )
             .context_size(resolved_context_size)
             .context_pool_size(md.context_pool_size)
             .threads(md.threads_per_model);

@@ -52,6 +52,7 @@ impl TestServer {
         let data_dir = tempfile::tempdir().expect("temp dir");
         let child = Command::new(env!("CARGO_BIN_EXE_mullama"))
             .arg("serve")
+            .envs(env.iter().copied())
             .arg("--model")
             .arg(format!("{}:{}", MODEL, model.display()))
             .args(["--http-port", &port.to_string()])
@@ -59,7 +60,6 @@ impl TestServer {
             .args(["--no-ipc", "--no-ui", "--exit-on-load-error"])
             .arg("--data-dir")
             .arg(data_dir.path())
-            .envs(env.iter().copied())
             .stdout(Stdio::null())
             .stderr(Stdio::inherit())
             .spawn()

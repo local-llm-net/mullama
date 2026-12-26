@@ -419,12 +419,13 @@ pub(crate) fn load_model(
 
     let client = connect(socket)?;
 
-    let (alias, path) = if let Some(pos) = spec.find(':') {
-        (spec[..pos].to_string(), spec[pos + 1..].to_string())
-    } else {
-        let p = std::path::Path::new(spec);
-        (derive_alias_from_path(p), spec.to_string())
-    };
+    let (alias, path) =
+        if let Some((alias, path)) = mullama::daemon::registry::split_model_alias(spec) {
+            (alias.to_string(), path.to_string())
+        } else {
+            let p = std::path::Path::new(spec);
+            (derive_alias_from_path(p), spec.to_string())
+        };
 
     print!("Loading model '{}'... ", alias);
     io::stdout().flush()?;
@@ -542,14 +543,7 @@ pub(crate) fn cli_stop_daemon(socket: &str, force: bool) -> Result<(), Box<dyn s
         Ok(()) => println!("OK"),
         Err(e) => {
             if force {
-                match std::process::Command::new("pkill")
-                    .arg("-f")
-                    .arg("mullama serve")
-                    .output()
-                {
-                    Ok(_) => println!("OK (force killed)"),
-                    Err(kill_err) => println!("FAILED (kill error: {})", kill_err),
-                }
+                crate::daemon_cmds::force_stop(socket)?;
             } else {
                 println!("FAILED");
                 eprintln!("Error: {}", e);

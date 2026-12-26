@@ -3,6 +3,56 @@ use std::path::PathBuf;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use mullama::daemon::{DEFAULT_HTTP_PORT, DEFAULT_SOCKET};
 
+fn default_layers() -> &'static str {
+    match mullama::daemon::hardware::default_layers() {
+        -1 => "-1",
+        0 => "0",
+        _ => "auto",
+    }
+}
+
+fn parse_layers(value: &str) -> Result<i32, String> {
+    if value.eq_ignore_ascii_case("auto") {
+        return Ok(mullama::daemon::hardware::AUTO_GPU_LAYERS);
+    }
+    value
+        .parse::<i32>()
+        .ok()
+        .filter(|n| *n >= -1)
+        .ok_or_else(|| "expected auto, -1 (all), 0 (CPU), or a positive layer count".into())
+}
+
+#[cfg(test)]
+mod hardware_tests {
+    use super::*;
+
+    #[test]
+    fn automatic_and_explicit_gpu_settings() {
+        let parse = |args: &[&str]| {
+            let cli = Cli::try_parse_from(args).unwrap();
+            let Commands::Serve(opts) = cli.command else {
+                unreachable!()
+            };
+            opts.gpu_layers
+        };
+        assert_eq!(
+            parse(&["mullama", "serve"]),
+            mullama::daemon::hardware::default_layers()
+        );
+        assert_eq!(
+            parse(&["mullama", "serve", "--gpu-layers=auto"]),
+            mullama::daemon::hardware::AUTO_GPU_LAYERS
+        );
+        for value in ["0", "-1", "9"] {
+            assert_eq!(
+                parse(&["mullama", "serve", "--gpu-layers", value]),
+                value.parse::<i32>().unwrap()
+            );
+        }
+        assert!(Cli::try_parse_from(["mullama", "serve", "--gpu-layers", "-3"]).is_err());
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub(crate) enum LogFormat {
     Text,
@@ -24,6 +74,8 @@ pub(crate) struct Cli {
 
 #[derive(Subcommand)]
 pub(crate) enum Commands {
+    /// Show available inference devices and automatic settings.
+    Hardware,
     #[command(alias = "ls")]
     List {
         #[arg(short, long)]
@@ -78,7 +130,7 @@ pub(crate) enum Commands {
         image: Option<PathBuf>,
         #[arg(long, default_value = "8080")]
         http_port: u16,
-        #[arg(short, long, default_value_t = mullama::default_gpu_layers())]
+        #[arg(short, long, default_value = default_layers(), value_parser = parse_layers, allow_negative_numbers = true)]
         gpu_layers: i32,
         #[arg(short, long, default_value = "4096")]
         context_size: u32,
@@ -105,7 +157,7 @@ pub(crate) enum Commands {
     },
     Load {
         spec: String,
-        #[arg(short, long, default_value_t = mullama::default_gpu_layers())]
+        #[arg(short, long, default_value = default_layers(), value_parser = parse_layers, allow_negative_numbers = true)]
         gpu_layers: i32,
         #[arg(short, long, default_value = "4096")]
         context_size: u32,
@@ -255,7 +307,8 @@ pub(crate) struct ServeArgs {
     pub max_concurrent_requests: usize,
     #[arg(long, default_value = "200")]
     pub max_requests_per_second: u64,
-    #[arg(short, long, default_value_t = mullama::default_gpu_layers())]
+    /// GPU layer budget: auto, -1 for all, 0 for CPU, or an exact count.
+    #[arg(short, long, default_value = default_layers(), value_parser = parse_layers, allow_negative_numbers = true)]
     pub gpu_layers: i32,
     #[arg(short, long, default_value = "4096")]
     pub context_size: u32,
@@ -354,7 +407,7 @@ pub(crate) enum DaemonAction {
         api_key: Option<String>,
         #[arg(long)]
         require_api_key: bool,
-        #[arg(short, long, default_value_t = mullama::default_gpu_layers())]
+        #[arg(short, long, default_value = default_layers(), value_parser = parse_layers, allow_negative_numbers = true)]
         gpu_layers: i32,
         #[arg(short, long, default_value = "4096")]
         context_size: u32,

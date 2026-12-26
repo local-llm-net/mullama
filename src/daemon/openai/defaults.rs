@@ -98,7 +98,10 @@ pub(super) async fn api_use_default(
         .and_then(|v| u32::try_from(v).ok())
         .unwrap_or(4096);
 
-    let gpu_layers = default.modelfile.gpu_layers.unwrap_or(0);
+    let gpu_layers = default
+        .modelfile
+        .gpu_layers
+        .unwrap_or(daemon.config.model_defaults.gpu_layers);
 
     let mmproj_path = default.modelfile.vision_projector.as_ref().map(|p| {
         if p.is_relative() {
@@ -116,7 +119,7 @@ pub(super) async fn api_use_default(
         alias: name.clone(),
         context_size,
         gpu_layers,
-        threads: num_cpus::get() as i32,
+        threads: daemon.config.model_defaults.threads_per_model,
         context_pool_size: daemon.config.model_defaults.context_pool_size,
         mmproj_path,
         model_config: Some(model_config_from_modelfile(&default.modelfile)),
@@ -134,7 +137,7 @@ pub(super) async fn api_use_default(
         split_mode: daemon.config.model_defaults.split_mode.clone(),
     };
 
-    daemon.models.load(load_config).await.map_err(|e| {
+    let loaded = daemon.models.load(load_config).await.map_err(|e| {
         (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(UseDefaultResponse {
@@ -161,7 +164,7 @@ pub(super) async fn api_use_default(
             "alias": name,
             "path": model_path.display().to_string(),
             "context_size": context_size,
-            "gpu_layers": gpu_layers,
+            "gpu_layers": loaded.gpu_layers,
             "description": default.info.description,
             "has_thinking": default.info.has_thinking,
             "has_vision": default.info.has_vision,

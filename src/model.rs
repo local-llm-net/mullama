@@ -119,6 +119,14 @@ impl Model {
         path: impl AsRef<Path>,
         params: ModelParams,
     ) -> Result<Self, MullamaError> {
+        Self::load_on_device(path, params, None)
+    }
+
+    pub(crate) fn load_on_device(
+        path: impl AsRef<Path>,
+        params: ModelParams,
+        device_index: Option<usize>,
+    ) -> Result<Self, MullamaError> {
         let path = path.as_ref();
         if !path.exists() {
             return Err(MullamaError::ModelLoadError(format!(
@@ -136,6 +144,18 @@ impl Model {
 
         // Get default model parameters from llama.cpp
         let mut llama_params = unsafe { sys::llama_model_default_params() };
+        // Keep the null-terminated device list alive through the synchronous load.
+        let mut devices = [ptr::null_mut(); 2];
+        if let Some(index) = device_index {
+            // SAFETY: the backend was initialized above; indices are checked before use.
+            if index >= unsafe { sys::ggml_backend_dev_count() } {
+                return Err(MullamaError::ModelLoadError(
+                    "GPU no longer available".into(),
+                ));
+            }
+            devices[0] = unsafe { sys::ggml_backend_dev_get(index) };
+            llama_params.devices = devices.as_mut_ptr();
+        }
 
         // Apply all our advanced parameters.
         //

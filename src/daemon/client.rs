@@ -115,8 +115,8 @@ impl DaemonClient {
 
     /// Load a model (format: "alias:path" or just "path")
     pub fn load_model(&self, spec: &str) -> Result<(String, ModelInfo), MullamaError> {
-        let (alias, path) = if let Some(pos) = spec.find(':') {
-            (spec[..pos].to_string(), spec[pos + 1..].to_string())
+        let (alias, path) = if let Some((alias, path)) = super::registry::split_model_alias(spec) {
+            (alias.to_string(), path.to_string())
         } else {
             let p = std::path::Path::new(spec);
             let alias = p
@@ -129,7 +129,11 @@ impl DaemonClient {
         match self.request(&Request::LoadModel(ModelLoadParams {
             alias: alias.clone(),
             path,
-            gpu_layers: 0,
+            gpu_layers: if cfg!(windows) {
+                super::hardware::AUTO_GPU_LAYERS
+            } else {
+                0
+            },
             context_size: 0,
             use_mmap: None,
             use_mlock: false,
