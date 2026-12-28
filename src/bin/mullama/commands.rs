@@ -10,6 +10,7 @@ use super::{
 
 pub(crate) async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
     match cli.command {
+        Commands::Acp { model, port } => super::acp::run(model, port).await?,
         Commands::Hardware => {
             use mullama::daemon::hardware;
             let devices = hardware::gpus();

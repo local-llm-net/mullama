@@ -35,6 +35,8 @@
 
 use clap::Parser;
 
+#[path = "mullama/acp.rs"]
+mod acp;
 #[path = "mullama/args.rs"]
 mod args;
 #[path = "mullama/commands.rs"]
@@ -103,7 +105,10 @@ fn init_tracing(cli_format: Option<LogFormat>) {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
-    init_tracing(cli.log_format);
+    // ACP owns stdout exclusively for newline-delimited JSON-RPC.
+    if !matches!(cli.command, Commands::Acp { .. }) {
+        init_tracing(cli.log_format);
+    }
 
     // Print errors with Display (not the Debug form `main` would use), so
     // multi-line hints stay readable.

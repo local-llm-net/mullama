@@ -94,6 +94,36 @@ Coming from Ollama? The same verbs work — `run`, `pull`, `serve`, `list`, `ps`
 
 ![curl calls to the OpenAI-compatible /v1/chat/completions and Anthropic-compatible /v1/messages endpoints of a running mullama server, with jq-formatted JSON replies](docs/images/api.png)
 
+## Agent Client Protocol (ACP)
+
+An [ACP](https://agentclientprotocol.com/) client can launch `mullama acp` to
+chat with a local model. Start `mullama serve --model llama3.2:1b` first, or
+use an already running server with a model loaded. For example, add this to
+Zed's settings and select **Mullama** in the agent panel:
+
+```json
+{
+  "agent_servers": {
+    "Mullama": {
+      "type": "custom",
+      "command": "mullama",
+      "args": ["acp"]
+    }
+  }
+}
+```
+
+Use `["acp", "--model", "my-alias", "--port", "8081"]` to select a loaded
+alias or a different local port. The default is the server's default model
+on `127.0.0.1:8080`. For a protected server, pass `MULLAMA_API_KEY` in the
+agent process environment. ACP uses stdin/stdout and opens no listening port.
+
+This chat-only agent streams responses and accepts cancellation. Each session
+keeps completed turns in memory until the agent exits. It accepts text and
+embedded text resources, passes resource links as URIs, and never opens linked
+files, executes commands or starts MCP servers. Start a new session when the
+conversation fills the model's context window.
+
 ## Web UI
 
 `mullama serve` also serves a web UI at `http://localhost:8080/ui/` — a dashboard, model management (load, unload, pull), a chat interface and an API playground.

@@ -74,6 +74,15 @@ pub(crate) struct Cli {
 
 #[derive(Subcommand)]
 pub(crate) enum Commands {
+    /// Serve Agent Client Protocol v1 over stdio using a local Mullama server
+    Acp {
+        /// Loaded model alias (defaults to the server's default model)
+        #[arg(short, long)]
+        model: Option<String>,
+        /// HTTP port on 127.0.0.1
+        #[arg(short, long, default_value_t = DEFAULT_HTTP_PORT)]
+        port: u16,
+    },
     /// Show available inference devices and automatic settings.
     Hardware,
     #[command(alias = "ls")]
