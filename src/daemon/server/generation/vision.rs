@@ -3,7 +3,7 @@ use std::sync::Arc;
 use tokio::sync::mpsc;
 
 use super::super::super::models::{LoadedModel, RequestGuard};
-use super::super::super::protocol::StreamChunk;
+use super::super::super::protocol::StreamItem;
 use super::super::Daemon;
 use super::common::{generate_tokens, TokenSink};
 use crate::{Bitmap, MullamaError, SamplerParams};
@@ -73,7 +73,7 @@ impl Daemon {
         max_tokens: u32,
         sampler_params: SamplerParams,
         stop_sequences: Vec<String>,
-    ) -> Result<(mpsc::Receiver<StreamChunk>, u32, String), MullamaError> {
+    ) -> Result<(mpsc::Receiver<StreamItem>, u32, String), MullamaError> {
         let (setup, rx, request_id) = self.prepare_streaming(stop_sequences);
         let model = loaded.model.clone();
 

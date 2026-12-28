@@ -503,6 +503,10 @@ pub struct StreamChunk {
     pub tool_calls: Option<Vec<ToolCallDelta>>,
 }
 
+/// What a generation sends on its stream channel. An error is the last item:
+/// without it, a closed channel would look like a reply that ended normally.
+pub type StreamItem = Result<StreamChunk, String>;
+
 /// Serialize Arc<str> as a regular string
 fn serialize_arc_str<S>(value: &Arc<str>, serializer: S) -> Result<S::Ok, S::Error>
 where

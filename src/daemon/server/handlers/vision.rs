@@ -4,9 +4,7 @@ use tokio::sync::mpsc;
 
 use super::super::{prompt::resolve_chat_stop_sequences, Daemon};
 use crate::daemon::models::RequestGuard;
-use crate::daemon::protocol::{
-    ChatCompletionParams, ChatMessage, ErrorCode, Response, StreamChunk,
-};
+use crate::daemon::protocol::{ChatCompletionParams, ChatMessage, ErrorCode, Response, StreamItem};
 
 /// Extract bitmaps from chat messages containing base64 image data URIs.
 ///
@@ -133,7 +131,7 @@ impl Daemon {
     pub async fn handle_vision_chat_completion_streaming(
         &self,
         mut params: ChatCompletionParams,
-    ) -> Result<(mpsc::Receiver<StreamChunk>, u32, String, String), Response> {
+    ) -> Result<(mpsc::Receiver<StreamItem>, u32, String, String), Response> {
         params.max_tokens = self.resolve_max_tokens(params.max_tokens)?;
 
         let loaded = match self.models.get(params.model.as_deref()).await {

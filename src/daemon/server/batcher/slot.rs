@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use tokio::sync::{mpsc, oneshot};
 
-use crate::daemon::protocol::StreamChunk;
+use crate::daemon::protocol::{StreamChunk, StreamItem};
 use crate::sampling::SamplerChain;
 use crate::token::TokenId;
 use crate::MullamaError;
@@ -67,7 +67,7 @@ pub(super) enum ReplySink {
     /// Holds the mpsc + request_id/index so per-token chunks can be sent
     /// from the scheduler's per-tick path.
     Streaming {
-        tx: mpsc::Sender<StreamChunk>,
+        tx: mpsc::Sender<StreamItem>,
         request_id: Arc<str>,
         index: u32,
     },
@@ -207,7 +207,7 @@ impl Slot {
         };
         // Try non-blocking first — common case is the consumer is keeping
         // up and try_send fits in one cheap atomic.
-        match tx.try_send(chunk) {
+        match tx.try_send(Ok(chunk)) {
             Ok(()) => {}
             Err(tokio::sync::mpsc::error::TrySendError::Full(_)) => {
                 // The consumer (SSE encoder) is lagging. Previously we

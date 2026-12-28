@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use tokio::sync::mpsc;
 
-use super::super::super::protocol::{ResponseFormat, StreamChunk};
+use super::super::super::protocol::{ResponseFormat, StreamChunk, StreamItem};
 use super::super::prompt::find_stop_in_recent_window;
 use crate::{token::TokenId, Context, Model, MullamaError, SamplerChain};
 
@@ -12,7 +12,7 @@ use crate::{token::TokenId, Context, Model, MullamaError, SamplerChain};
 pub(super) enum TokenSink<'a> {
     Buffer,
     Stream {
-        tx: &'a mpsc::Sender<StreamChunk>,
+        tx: &'a mpsc::Sender<StreamItem>,
         request_id: Arc<str>,
         cancel_flag: &'a AtomicBool,
     },
@@ -98,7 +98,7 @@ pub(super) fn generate_tokens(
                             thinking: None,
                             tool_calls: None,
                         };
-                        let _ = tx.blocking_send(chunk);
+                        let _ = tx.blocking_send(Ok(chunk));
                     }
                 }
                 generated.truncate(pos);
@@ -128,7 +128,7 @@ pub(super) fn generate_tokens(
                         thinking: None,
                         tool_calls: None,
                     };
-                    if tx.blocking_send(chunk).is_err() {
+                    if tx.blocking_send(Ok(chunk)).is_err() {
                         break;
                     }
                     sent_len = flush_end;
@@ -163,7 +163,7 @@ pub(super) fn generate_tokens(
                 thinking: None,
                 tool_calls: None,
             };
-            let _ = tx.blocking_send(chunk);
+            let _ = tx.blocking_send(Ok(chunk));
         }
     }
 

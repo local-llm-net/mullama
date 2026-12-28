@@ -4,7 +4,7 @@ use std::time::Instant;
 use tokio::sync::mpsc;
 
 use super::super::super::models::{LoadedModel, RequestGuard};
-use super::super::super::protocol::{StreamChunk, Timings};
+use super::super::super::protocol::{StreamItem, Timings};
 use super::super::batcher::check_prompt_fits;
 use super::super::session::common_prefix_len;
 use super::super::Daemon;
@@ -316,7 +316,7 @@ impl Daemon {
 
     /// Phase-C streaming batched-decode path. Tokenizes the prompt,
     /// submits a streaming task to the model's scheduler, and returns the
-    /// mpsc receiver of [`StreamChunk`]s plus the prompt-token count and
+    /// mpsc receiver of [`StreamItem`]s plus the prompt-token count and
     /// the OpenAI-style request id — matching the shape of
     /// [`Self::generate_text_streaming`]. Cancellation isn't wired through
     /// the scheduler yet; the receiver dropping is the de-facto cancel
@@ -334,7 +334,7 @@ impl Daemon {
         render_special: bool,
         session_id: Option<String>,
         kv_reuse: Option<super::KvReuse>,
-    ) -> Result<(mpsc::Receiver<StreamChunk>, u32, String), MullamaError> {
+    ) -> Result<(mpsc::Receiver<StreamItem>, u32, String), MullamaError> {
         let handle = {
             let guard = loaded.batcher.read().await;
             guard
@@ -404,7 +404,7 @@ impl Daemon {
         stop_sequences: Vec<String>,
         grammar_gbnf: Option<String>,
         render_special: bool,
-    ) -> Result<(mpsc::Receiver<StreamChunk>, u32, String), MullamaError> {
+    ) -> Result<(mpsc::Receiver<StreamItem>, u32, String), MullamaError> {
         let add_bos = loaded.model.add_bos_token();
         let model_for_tokenize = loaded.model.clone();
         // parse_special=true like the buffered path: the chat template's

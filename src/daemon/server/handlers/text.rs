@@ -8,7 +8,7 @@ use super::super::{
 };
 use crate::daemon::models::RequestGuard;
 use crate::daemon::protocol::{
-    ChatCompletionParams, CompletionParams, ErrorCode, Response, StreamChunk,
+    ChatCompletionParams, CompletionParams, ErrorCode, Response, StreamChunk, StreamItem,
 };
 
 impl Daemon {
@@ -16,7 +16,7 @@ impl Daemon {
     pub async fn handle_chat_completion_streaming(
         &self,
         mut params: ChatCompletionParams,
-    ) -> Result<(mpsc::Receiver<StreamChunk>, u32, String, String), Response> {
+    ) -> Result<(mpsc::Receiver<StreamItem>, u32, String, String), Response> {
         params.max_tokens = self.resolve_max_tokens(params.max_tokens)?;
 
         let loaded = match self.models.get(params.model.as_deref()).await {
@@ -76,14 +76,14 @@ impl Daemon {
             let mut index = 0;
             if !reply.content.is_empty() {
                 let _ = tx
-                    .send(StreamChunk {
+                    .send(Ok(StreamChunk {
                         request_id: request_id_arc.clone(),
                         index,
                         delta: reply.content,
                         token_id: 0,
                         thinking: None,
                         tool_calls: None,
-                    })
+                    }))
                     .await;
                 index += 1;
             }
@@ -103,14 +103,14 @@ impl Daemon {
                     })
                     .collect();
                 let _ = tx
-                    .send(StreamChunk {
+                    .send(Ok(StreamChunk {
                         request_id: request_id_arc,
                         index,
                         delta: String::new(),
                         token_id: 0,
                         thinking: None,
                         tool_calls: Some(deltas),
-                    })
+                    }))
                     .await;
             }
             return Ok((rx, prompt_tokens, request_id, model_alias));
@@ -127,7 +127,7 @@ impl Daemon {
         // Phase-C streaming route: dispatch through the batched scheduler
         // when present (concurrent streams share one decode call). Falls
         // back to the legacy pool path on miss — same surface, identical
-        // mpsc<StreamChunk> shape.
+        // mpsc<StreamItem> shape.
         // Streaming sessions get prefix-reuse too: extract session_id from
         // params and pass it to the batched scheduler so the slot's cached
         // tokens are matched. Durable restore via the batched path is also
@@ -403,7 +403,7 @@ impl Daemon {
     pub async fn handle_completion_streaming(
         &self,
         mut params: CompletionParams,
-    ) -> Result<(mpsc::Receiver<StreamChunk>, u32, String, String), Response> {
+    ) -> Result<(mpsc::Receiver<StreamItem>, u32, String, String), Response> {
         params.max_tokens = self.resolve_max_tokens(params.max_tokens)?;
 
         let loaded = match self.models.get(params.model.as_deref()).await {

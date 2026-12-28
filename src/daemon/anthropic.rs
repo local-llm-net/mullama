@@ -50,14 +50,15 @@ use axum::{
     response::{sse::Event, IntoResponse, Response, Sse},
 };
 use futures::stream::{self, Stream};
+use futures::StreamExt as _;
 use serde::{Deserialize, Serialize};
-use tokio_stream::wrappers::ReceiverStream;
-use tokio_stream::StreamExt as _;
+use tokio::sync::mpsc::Receiver;
 
 use super::models::RequestGuard;
 use super::protocol::{
     ChatCompletionParams, ChatMessage, ErrorCode, FunctionCall, FunctionDefinition,
-    Response as DaemonResponse, StreamChunk, Tool, ToolCall, ToolChoice, ToolChoiceFunction,
+    Response as DaemonResponse, StreamChunk, StreamItem, Tool, ToolCall, ToolChoice,
+    ToolChoiceFunction,
 };
 use super::server::Daemon;
 
@@ -668,7 +669,7 @@ async fn handle_messages_streaming(
             object_type: "message".to_string(),
             role: "assistant".to_string(),
             content: vec![],
-            model: model_alias.clone(),
+            model: model_alias,
             stop_reason: None,
             stop_sequence: None,
             usage: AnthropicUsage {
@@ -699,35 +700,7 @@ async fn handle_messages_streaming(
 
     let initial_stream = stream::iter(initial_events);
 
-    // Transform the token stream
-    let _model_alias_clone = model_alias.clone();
-    let token_stream = ReceiverStream::new(rx).map(move |chunk| {
-        // StreamChunk is a struct with delta field containing the text
-        let delta = StreamEvent::ContentBlockDelta {
-            index: 0,
-            delta: ContentBlockDelta::TextDelta { text: chunk.delta },
-        };
-        Ok(Event::default().event("content_block_delta").data(
-            serde_json::to_string(&delta).unwrap_or_else(|e| format!(r#"{{"error":"{}"}}"#, e)),
-        ))
-    });
-
-    // Final events
-    let final_events = vec![
-        Ok(Event::default().event("content_block_stop").data(
-            serde_json::to_string(&StreamEvent::ContentBlockStop { index: 0 })
-                .unwrap_or_else(|e| format!(r#"{{"error":"{}"}}"#, e)),
-        )),
-        Ok(Event::default().event("message_stop").data(
-            serde_json::to_string(&StreamEvent::MessageStop)
-                .unwrap_or_else(|e| format!(r#"{{"error":"{}"}}"#, e)),
-        )),
-    ];
-
-    let final_stream = stream::iter(final_events);
-
-    // Combine all streams
-    let combined = initial_stream.chain(token_stream).chain(final_stream);
+    let combined = initial_stream.chain(token_events(rx));
 
     Ok(Sse::new(combined).keep_alive(
         axum::response::sse::KeepAlive::new()
@@ -982,6 +955,53 @@ async fn handle_tool_messages(
     }
 }
 
+fn sse_event(name: &str, event: &StreamEvent) -> Event {
+    Event::default()
+        .event(name)
+        .data(serde_json::to_string(event).unwrap_or_else(|e| format!(r#"{{"error":"{}"}}"#, e)))
+}
+
+/// The SSE events of a text reply after its opening ones: a delta per chunk,
+/// then the closing events. If the generation fails, the stream ends with an
+/// `error` event instead of the closing ones.
+fn token_events(
+    rx: Receiver<StreamItem>,
+) -> impl Stream<Item = Result<Event, std::convert::Infallible>> {
+    stream::unfold(Some(rx), |rx| async move {
+        let mut rx = rx?;
+        let (events, rx) = match rx.recv().await {
+            Some(Ok(chunk)) => {
+                let delta = StreamEvent::ContentBlockDelta {
+                    index: 0,
+                    delta: ContentBlockDelta::TextDelta { text: chunk.delta },
+                };
+                (vec![sse_event("content_block_delta", &delta)], Some(rx))
+            }
+            Some(Err(message)) => {
+                let error = StreamEvent::Error {
+                    error: AnthropicErrorDetail {
+                        error_type: "api_error".to_string(),
+                        message,
+                    },
+                };
+                (vec![sse_event("error", &error)], None)
+            }
+            None => (
+                vec![
+                    sse_event(
+                        "content_block_stop",
+                        &StreamEvent::ContentBlockStop { index: 0 },
+                    ),
+                    sse_event("message_stop", &StreamEvent::MessageStop),
+                ],
+                None,
+            ),
+        };
+        Some((stream::iter(events.into_iter().map(Ok)), rx))
+    })
+    .flatten()
+}
+
 /// The SSE events for a tool-path reply. The tool path generates the whole
 /// reply before streaming it, so each tool call's arguments are sent as a
 /// single `input_json_delta` (clients concatenate `partial_json`).
@@ -1096,8 +1116,8 @@ async fn handle_tool_messages_streaming(
         })?;
     // The tool path has already generated the full reply; collect its chunks.
     let mut chunks = Vec::new();
-    while let Some(chunk) = rx.recv().await {
-        chunks.push(chunk);
+    while let Some(item) = rx.recv().await {
+        chunks.push(item.map_err(ApiError::generation_failed)?);
     }
     let message_start = StreamEvent::MessageStart {
         message: MessageStartData {
@@ -1453,6 +1473,29 @@ mod tests {
             token_id: 0,
             thinking: None,
             tool_calls: calls,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_failed_generation_ends_with_an_error_event_and_not_as_a_finished_message() {
+        for (last, ends, absent) in [
+            (Some("decode failed"), "event: error", "message_stop"),
+            (None, "event: message_stop", "event: error"),
+        ] {
+            let (tx, rx) = tokio::sync::mpsc::channel(4);
+            tx.send(Ok(chunk("Half", None))).await.unwrap();
+            if let Some(message) = last {
+                tx.send(Err(message.to_string())).await.unwrap();
+            }
+            drop(tx);
+            let response = Sse::new(token_events(rx)).into_response();
+            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let body = String::from_utf8(bytes.to_vec()).unwrap();
+            assert!(body.contains(r#""text":"Half""#), "{body}");
+            assert!(body.contains(ends), "{body}");
+            assert!(!body.contains(absent), "{body}");
         }
     }
 

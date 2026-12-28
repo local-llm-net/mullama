@@ -3,17 +3,43 @@ use std::time::Duration;
 
 use axum::response::{sse::Event, IntoResponse, Response, Sse};
 use futures::stream::{self, StreamExt as _};
+use tokio::sync::mpsc::Receiver;
 
-/// Build an SSE response from a stream of events.
+use super::types::{ErrorDetail, ErrorResponse};
+use crate::daemon::protocol::{StreamChunk, StreamItem};
+
+/// Build an SSE response from a generation: one event per chunk, then the final
+/// chunk and the `[DONE]` sentinel. If the generation fails, the stream ends
+/// with an error event instead of those two.
 ///
-/// Appends the `[DONE]` sentinel and configures keep-alive. Shared by
-/// chat completion, vision chat completion, and text completion streaming.
+/// Configures keep-alive. Shared by chat completion, vision chat completion,
+/// and text completion streaming.
 pub(super) fn sse_response(
-    event_stream: impl futures::Stream<Item = Event> + Send + 'static,
+    rx: Receiver<StreamItem>,
+    on_chunk: impl FnMut(StreamChunk) -> Event + Send + 'static,
+    final_chunk: impl FnOnce() -> Event + Send + 'static,
 ) -> Response {
-    let sse_stream = event_stream
-        .chain(stream::once(async { Event::default().data("[DONE]") }))
-        .map(Ok::<_, Infallible>);
+    enum Next {
+        Chunk,
+        Done,
+        End,
+    }
+    let sse_stream = stream::unfold(
+        (rx, on_chunk, Some(final_chunk), Next::Chunk),
+        |(mut rx, mut on_chunk, mut final_chunk, next)| async move {
+            let (event, next) = match next {
+                Next::Chunk => match rx.recv().await {
+                    Some(Ok(chunk)) => (on_chunk(chunk), Next::Chunk),
+                    Some(Err(message)) => (error_event(message), Next::End),
+                    None => ((final_chunk.take()?)(), Next::Done),
+                },
+                Next::Done => (Event::default().data("[DONE]"), Next::End),
+                Next::End => return None,
+            };
+            Some((event, (rx, on_chunk, final_chunk, next)))
+        },
+    )
+    .map(Ok::<_, Infallible>);
 
     Sse::new(sse_stream)
         .keep_alive(
@@ -22,6 +48,18 @@ pub(super) fn sse_response(
                 .text("keep-alive"),
         )
         .into_response()
+}
+
+/// The error body of a failed request, as an SSE event.
+fn error_event(message: String) -> Event {
+    let body = ErrorResponse {
+        error: ErrorDetail {
+            message,
+            error_type: "api_error".to_string(),
+            code: None,
+        },
+    };
+    Event::default().data(serde_json::to_string(&body).unwrap_or_default())
 }
 
 /// Convert a protocol `Response::Error` into an `ApiError`.
