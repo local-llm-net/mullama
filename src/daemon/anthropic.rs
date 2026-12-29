@@ -56,7 +56,7 @@ use tokio::sync::mpsc::Receiver;
 
 use super::models::RequestGuard;
 use super::protocol::{
-    ChatCompletionParams, ChatMessage, ErrorCode, FunctionCall, FunctionDefinition,
+    ChatCompletionParams, ChatMessage, ErrorCode, FinishReason, FunctionCall, FunctionDefinition,
     Response as DaemonResponse, StreamChunk, StreamItem, Tool, ToolCall, ToolChoice,
     ToolChoiceFunction,
 };
@@ -591,21 +591,38 @@ async fn handle_messages(
 
     let result = result.map_err(|e| ApiError::generation_failed(e.to_string()))?;
 
-    let (text, prompt_tokens, completion_tokens, _timings, _new_cached, _seq_state) = result;
+    let (text, prompt_tokens, completion_tokens, _timings, _new_cached, _seq_state, finish_reason) =
+        result;
 
-    Ok(MessagesResponse {
+    Ok(text_message_response(
+        model_alias,
+        text,
+        prompt_tokens,
+        completion_tokens,
+        finish_reason,
+    ))
+}
+
+fn text_message_response(
+    model_alias: String,
+    text: String,
+    prompt_tokens: u32,
+    completion_tokens: u32,
+    finish_reason: FinishReason,
+) -> MessagesResponse {
+    MessagesResponse {
         id: generate_message_id(),
         object_type: "message".to_string(),
         role: "assistant".to_string(),
         content: vec![ResponseContentBlock::Text { text }],
         model: model_alias,
-        stop_reason: Some("end_turn".to_string()),
+        stop_reason: Some(stop_reason(finish_reason == FinishReason::Length, false)),
         stop_sequence: None,
         usage: AnthropicUsage {
             input_tokens: prompt_tokens,
             output_tokens: completion_tokens,
         },
-    })
+    }
 }
 
 /// Handle streaming messages request
@@ -864,10 +881,10 @@ fn arguments_to_input(arguments: &str) -> serde_json::Value {
 }
 
 fn stop_reason(truncated: bool, has_tool_calls: bool) -> String {
-    if has_tool_calls {
-        "tool_use"
-    } else if truncated {
+    if truncated {
         "max_tokens"
+    } else if has_tool_calls {
+        "tool_use"
     } else {
         "end_turn"
     }
@@ -875,11 +892,8 @@ fn stop_reason(truncated: bool, has_tool_calls: bool) -> String {
 }
 
 /// Build the Anthropic response from the daemon's chat completion.
-/// `max_tokens` is the limit the generation ran with: the tool parser only
-/// reports `stop` or `tool_calls`, so truncation is detected from the count.
 fn to_messages_response(
     resp: super::protocol::ChatCompletionResponse,
-    max_tokens: u32,
 ) -> Result<MessagesResponse, ApiError> {
     let choice = resp
         .choices
@@ -907,7 +921,7 @@ fn to_messages_response(
         content,
         model: resp.model,
         stop_reason: Some(stop_reason(
-            resp.usage.completion_tokens >= max_tokens,
+            choice.finish_reason.as_deref() == Some("length"),
             has_calls,
         )),
         stop_sequence: None,
@@ -945,9 +959,8 @@ async fn handle_tool_messages(
         false,
         daemon.config.resources.max_tokens_per_request,
     );
-    let max_tokens = params.max_tokens;
     match daemon.handle_chat_completion(params).await {
-        DaemonResponse::ChatCompletion(resp) => to_messages_response(resp, max_tokens),
+        DaemonResponse::ChatCompletion(resp) => to_messages_response(resp),
         DaemonResponse::Error { code, message, .. } => Err(ApiError::from_daemon(&code, message)),
         _ => Err(ApiError::generation_failed(
             "unexpected daemon response".to_string(),
@@ -967,15 +980,19 @@ fn sse_event(name: &str, event: &StreamEvent) -> Event {
 fn token_events(
     rx: Receiver<StreamItem>,
 ) -> impl Stream<Item = Result<Event, std::convert::Infallible>> {
-    stream::unfold(Some(rx), |rx| async move {
-        let mut rx = rx?;
+    stream::unfold(Some((rx, 0u32)), |state| async move {
+        let (mut rx, mut count) = state?;
         let (events, rx) = match rx.recv().await {
-            Some(Ok(chunk)) => {
+            Some(Ok(chunk)) if chunk.finish_reason.is_none() => {
+                count += 1;
                 let delta = StreamEvent::ContentBlockDelta {
                     index: 0,
                     delta: ContentBlockDelta::TextDelta { text: chunk.delta },
                 };
-                (vec![sse_event("content_block_delta", &delta)], Some(rx))
+                (
+                    vec![sse_event("content_block_delta", &delta)],
+                    Some((rx, count)),
+                )
             }
             Some(Err(message)) => {
                 let error = StreamEvent::Error {
@@ -986,16 +1003,37 @@ fn token_events(
                 };
                 (vec![sse_event("error", &error)], None)
             }
-            None => (
-                vec![
-                    sse_event(
-                        "content_block_stop",
-                        &StreamEvent::ContentBlockStop { index: 0 },
-                    ),
-                    sse_event("message_stop", &StreamEvent::MessageStop),
-                ],
-                None,
-            ),
+            terminal => {
+                let chunk = terminal.and_then(Result::ok);
+                let reason = chunk
+                    .as_ref()
+                    .and_then(|c| c.finish_reason)
+                    .unwrap_or(FinishReason::Stop);
+                let output_tokens = chunk.and_then(|c| c.completion_tokens).unwrap_or(count);
+                (
+                    vec![
+                        sse_event(
+                            "content_block_stop",
+                            &StreamEvent::ContentBlockStop { index: 0 },
+                        ),
+                        sse_event(
+                            "message_delta",
+                            &StreamEvent::MessageDelta {
+                                delta: MessageDeltaData {
+                                    stop_reason: Some(stop_reason(
+                                        reason == FinishReason::Length,
+                                        false,
+                                    )),
+                                    stop_sequence: None,
+                                },
+                                usage: MessageDeltaUsage { output_tokens },
+                            },
+                        ),
+                        sse_event("message_stop", &StreamEvent::MessageStop),
+                    ],
+                    None,
+                )
+            }
         };
         Some((stream::iter(events.into_iter().map(Ok)), rx))
     })
@@ -1010,7 +1048,14 @@ fn tool_stream_events(chunks: Vec<StreamChunk>) -> Vec<(&'static str, StreamEven
     let mut index = 0usize;
     let mut text_open = false;
     let mut has_calls = false;
+    let mut finish_reason = FinishReason::Stop;
+    let mut output_tokens = 0;
     for chunk in chunks {
+        if let Some(reason) = chunk.finish_reason {
+            finish_reason = reason;
+            output_tokens = chunk.completion_tokens.unwrap_or(0);
+            continue;
+        }
         if !chunk.delta.is_empty() {
             if !text_open {
                 events.push((
@@ -1085,13 +1130,13 @@ fn tool_stream_events(chunks: Vec<StreamChunk>) -> Vec<(&'static str, StreamEven
         "message_delta",
         StreamEvent::MessageDelta {
             delta: MessageDeltaData {
-                // The streaming chat path does not return the completion
-                // count, so a truncated reply is reported as `end_turn` here
-                stop_reason: Some(stop_reason(false, has_calls)),
+                stop_reason: Some(stop_reason(
+                    finish_reason == FinishReason::Length,
+                    has_calls,
+                )),
                 stop_sequence: None,
             },
-            // The tool path does not report a completion-token count per chunk
-            usage: MessageDeltaUsage { output_tokens: 0 },
+            usage: MessageDeltaUsage { output_tokens },
         },
     ));
     events.push(("message_stop", StreamEvent::MessageStop));
@@ -1376,7 +1421,7 @@ mod tests {
     }
 
     fn convert(c: ChatCompletionResponse) -> MessagesResponse {
-        to_messages_response(c, 16).ok().expect("reply converts")
+        to_messages_response(c).ok().expect("reply converts")
     }
 
     fn call(id: &str, name: &str, args: &str) -> ToolCall {
@@ -1419,14 +1464,13 @@ mod tests {
             v["content"][0],
             serde_json::json!({"type": "text", "text": "hi"})
         );
-        // The tool parser reports "stop" even when the reply was cut off;
-        // completion_tokens (7) reaching the limit is what marks it.
-        let cut = to_messages_response(completion("hi", vec![], "stop"), 7)
+        // The explicit reason also covers context exhaustion below max_tokens.
+        let cut = to_messages_response(completion("hi", vec![], "length"))
             .ok()
             .unwrap();
         assert_eq!(cut.stop_reason.as_deref(), Some("max_tokens"));
         let calls = vec![call("call_1", "f", "{}")];
-        let with_call = to_messages_response(completion("", calls, "tool_calls"), 7)
+        let with_call = to_messages_response(completion("", calls, "tool_calls"))
             .ok()
             .unwrap();
         assert_eq!(with_call.stop_reason.as_deref(), Some("tool_use"));
@@ -1473,6 +1517,8 @@ mod tests {
             token_id: 0,
             thinking: None,
             tool_calls: calls,
+            finish_reason: None,
+            completion_tokens: None,
         }
     }
 
@@ -1564,5 +1610,105 @@ mod tests {
         assert_eq!(delta["delta"]["stop_reason"], "end_turn");
         // input_tokens stays with message_start: a 0 here would overwrite it
         assert!(delta["usage"].get("input_tokens").is_none());
+    }
+
+    #[test]
+    fn buffered_text_and_tool_replies_use_the_explicit_reason() {
+        for (reason, expected) in [
+            (FinishReason::Stop, "end_turn"),
+            (FinishReason::Length, "max_tokens"),
+        ] {
+            let response = text_message_response("m".into(), "Hi".into(), 3, 8, reason);
+            let json = serde_json::to_value(response).unwrap();
+            assert_eq!(json["stop_reason"], expected);
+            assert_eq!(json["usage"]["output_tokens"], 8);
+            for calls in [vec![], vec![call("call_1", "f", "{}")]] {
+                let has_calls = !calls.is_empty();
+                let response = convert(completion("Hi", calls, reason.as_str()));
+                assert_eq!(
+                    response.stop_reason.as_deref(),
+                    Some(if has_calls && reason == FinishReason::Stop {
+                        "tool_use"
+                    } else {
+                        expected
+                    })
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn streamed_text_reports_reason_and_actual_usage_before_message_stop() {
+        for (reason, expected) in [
+            (FinishReason::Stop, "end_turn"),
+            (FinishReason::Length, "max_tokens"),
+        ] {
+            let (tx, rx) = tokio::sync::mpsc::channel(4);
+            tx.send(Ok(chunk("Hi", None))).await.unwrap();
+            tx.send(Ok(StreamChunk::finished("r".into(), reason, 8)))
+                .await
+                .unwrap();
+            drop(tx);
+            let response = Sse::new(token_events(rx)).into_response();
+            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let body = String::from_utf8(bytes.to_vec()).unwrap();
+            let events: Vec<serde_json::Value> = body
+                .lines()
+                .filter_map(|line| line.strip_prefix("data: "))
+                .map(|line| serde_json::from_str(line).unwrap())
+                .collect();
+            assert_eq!(
+                events
+                    .iter()
+                    .map(|e| e["type"].as_str().unwrap())
+                    .collect::<Vec<_>>(),
+                [
+                    "content_block_delta",
+                    "content_block_stop",
+                    "message_delta",
+                    "message_stop"
+                ]
+            );
+            assert_eq!(events[0]["delta"]["text"], "Hi");
+            assert_eq!(events[2]["delta"]["stop_reason"], expected);
+            assert_eq!(events[2]["usage"]["output_tokens"], 8);
+            assert!(events[2]["usage"].get("input_tokens").is_none());
+        }
+    }
+
+    #[test]
+    fn streamed_tool_replies_use_the_real_reason_and_usage() {
+        for reason in [FinishReason::Stop, FinishReason::Length] {
+            for has_calls in [false, true] {
+                let calls = has_calls.then(|| {
+                    vec![ToolCallDelta {
+                        index: 0,
+                        id: Some("call_1".into()),
+                        call_type: Some("function".into()),
+                        function: Some(FunctionCallDelta {
+                            name: Some("f".into()),
+                            arguments: Some("{}".into()),
+                        }),
+                    }]
+                });
+                let events = tool_stream_events(vec![
+                    chunk("Hi", calls),
+                    StreamChunk::finished("r".into(), reason, 8),
+                ]);
+                let (name, delta) = &events[events.len() - 2];
+                assert_eq!(*name, "message_delta");
+                assert_eq!(events.last().unwrap().0, "message_stop");
+                let json = serde_json::to_value(delta).unwrap();
+                let expected = match (reason, has_calls) {
+                    (FinishReason::Length, _) => "max_tokens",
+                    (FinishReason::Stop, true) => "tool_use",
+                    (FinishReason::Stop, false) => "end_turn",
+                };
+                assert_eq!(json["delta"]["stop_reason"], expected);
+                assert_eq!(json["usage"]["output_tokens"], 8);
+            }
+        }
     }
 }

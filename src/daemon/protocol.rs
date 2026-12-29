@@ -501,10 +501,54 @@ pub struct StreamChunk {
     /// Tool call delta for streaming tool calls
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool_calls: Option<Vec<ToolCallDelta>>,
+    /// Present only on the terminal chunk, which carries no text or tool delta.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub finish_reason: Option<FinishReason>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub completion_tokens: Option<u32>,
 }
 
-/// What a generation sends on its stream channel. An error is the last item:
-/// without it, a closed channel would look like a reply that ended normally.
+/// Why generation ended, independently of the usage count (which includes EOG).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FinishReason {
+    Stop,
+    Length,
+}
+
+impl FinishReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Stop => "stop",
+            Self::Length => "length",
+        }
+    }
+}
+
+impl StreamChunk {
+    /// Terminal metadata, sent after all text/tool deltas.
+    pub(crate) fn finished(
+        request_id: Arc<str>,
+        finish_reason: FinishReason,
+        completion_tokens: u32,
+    ) -> Self {
+        Self {
+            request_id,
+            index: 0,
+            delta: String::new(),
+            token_id: 0,
+            thinking: None,
+            tool_calls: None,
+            finish_reason: Some(finish_reason),
+            completion_tokens: Some(completion_tokens),
+        }
+    }
+}
+
+/// What a generation sends on its stream channel. Successful generation ends
+/// with a terminal chunk carrying the finish reason and completion-token count.
+/// An error is the last item on failure; without it, a closed channel would
+/// look like a reply that ended normally.
 pub type StreamItem = Result<StreamChunk, String>;
 
 /// Serialize Arc<str> as a regular string

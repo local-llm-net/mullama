@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use tokio::sync::{mpsc, oneshot};
 
-use crate::daemon::protocol::{StreamItem, Timings};
+use crate::daemon::protocol::{FinishReason, StreamItem, Timings};
 use crate::token::TokenId;
 use crate::{Context, Model, MullamaError, SamplerParams};
 
@@ -75,8 +75,8 @@ pub struct BatchRestore {
 /// `Buffered`: collect the whole response, ship a single
 /// [`BatchOutcome`] when the slot finalizes.
 /// `Streaming`: emit one [`StreamChunk`] per sampled token as it lands,
-/// then close the channel — matches the legacy `generate_text_streaming`
-/// shape so the SSE wrapper can be reused unchanged.
+/// then a terminal chunk with the finish reason and usage before closing
+/// the channel, matching `generate_text_streaming`.
 pub enum ReplyMode {
     Buffered {
         tx: oneshot::Sender<Result<BatchOutcome, MullamaError>>,
@@ -92,6 +92,7 @@ pub struct BatchOutcome {
     pub text: String,
     pub prompt_tokens: u32,
     pub completion_tokens: u32,
+    pub finish_reason: FinishReason,
     pub timings: Timings,
 }
 

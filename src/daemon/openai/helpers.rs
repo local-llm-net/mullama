@@ -6,7 +6,7 @@ use futures::stream::{self, StreamExt as _};
 use tokio::sync::mpsc::Receiver;
 
 use super::types::{ErrorDetail, ErrorResponse};
-use crate::daemon::protocol::{StreamChunk, StreamItem};
+use crate::daemon::protocol::{FinishReason, StreamChunk, StreamItem};
 
 /// Build an SSE response from a generation: one event per chunk, then the final
 /// chunk and the `[DONE]` sentinel. If the generation fails, the stream ends
@@ -17,7 +17,7 @@ use crate::daemon::protocol::{StreamChunk, StreamItem};
 pub(super) fn sse_response(
     rx: Receiver<StreamItem>,
     on_chunk: impl FnMut(StreamChunk) -> Event + Send + 'static,
-    final_chunk: impl FnOnce() -> Event + Send + 'static,
+    final_chunk: impl FnOnce(FinishReason) -> Event + Send + 'static,
 ) -> Response {
     enum Next {
         Chunk,
@@ -29,9 +29,12 @@ pub(super) fn sse_response(
         |(mut rx, mut on_chunk, mut final_chunk, next)| async move {
             let (event, next) = match next {
                 Next::Chunk => match rx.recv().await {
-                    Some(Ok(chunk)) => (on_chunk(chunk), Next::Chunk),
+                    Some(Ok(chunk)) => match chunk.finish_reason {
+                        Some(reason) => ((final_chunk.take()?)(reason), Next::Done),
+                        None => (on_chunk(chunk), Next::Chunk),
+                    },
                     Some(Err(message)) => (error_event(message), Next::End),
-                    None => ((final_chunk.take()?)(), Next::Done),
+                    None => ((final_chunk.take()?)(FinishReason::Stop), Next::Done),
                 },
                 Next::Done => (Event::default().data("[DONE]"), Next::End),
                 Next::End => return None,

@@ -5,7 +5,7 @@ use dashmap::DashMap;
 use tokio::sync::mpsc;
 
 use super::super::super::models::ModelManager;
-use super::super::super::protocol::{generate_completion_id, StreamItem};
+use super::super::super::protocol::{generate_completion_id, StreamChunk, StreamItem};
 use super::super::Daemon;
 use super::common::GenerationResult;
 use crate::MullamaError;
@@ -23,21 +23,28 @@ pub(super) struct StreamingSetup {
     pub max_stop_len: usize,
 }
 
-/// Ends a stream with an error. The channel can be full when the client reads
-/// slowly, so waiting for room happens outside the generation.
-fn send_stream_error(tx: &mpsc::Sender<StreamItem>, err: &MullamaError) {
+/// Send terminal metadata or an error even when the channel is full. Waiting
+/// for a slow reader happens outside generation, after all text was sent.
+fn send_stream_end(tx: &mpsc::Sender<StreamItem>, item: StreamItem) {
     let tx = tx.clone();
-    let message = err.to_string();
     tokio::spawn(async move {
-        let _ = tx.send(Err(message)).await;
+        let _ = tx.send(item).await;
     });
 }
 
 impl StreamingSetup {
     pub fn finish(self, result: &Result<GenerationResult, MullamaError>) {
         match result {
-            Ok(r) => self.models_ref.add_tokens(r.completion_tokens as u64),
-            Err(e) => send_stream_error(&self.tx, e),
+            Ok(r) => {
+                self.models_ref.add_tokens(r.completion_tokens as u64);
+                let chunk = StreamChunk::finished(
+                    self.request_id_arc.clone(),
+                    r.finish_reason,
+                    r.completion_tokens,
+                );
+                send_stream_end(&self.tx, Ok(chunk));
+            }
+            Err(e) => send_stream_end(&self.tx, Err(e.to_string())),
         }
         self.cancellations.remove(&self.request_id_for_cleanup);
         self.active_requests.fetch_sub(1, Ordering::Relaxed);
@@ -93,9 +100,14 @@ mod tests {
             token_id: 0,
             thinking: None,
             tool_calls: None,
+            finish_reason: None,
+            completion_tokens: None,
         }))
         .unwrap();
-        send_stream_error(&tx, &MullamaError::GenerationError("decode failed".into()));
+        send_stream_end(
+            &tx,
+            Err(MullamaError::GenerationError("decode failed".into()).to_string()),
+        );
         drop(tx);
 
         assert_eq!(rx.recv().await.unwrap().unwrap().delta, "Hi");
@@ -106,5 +118,31 @@ mod tests {
             .unwrap_err()
             .contains("decode failed"));
         assert!(rx.recv().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn terminal_reason_reaches_a_slow_reader_after_the_text() {
+        use crate::daemon::protocol::FinishReason;
+        for reason in [FinishReason::Stop, FinishReason::Length] {
+            let (tx, mut rx) = mpsc::channel(1);
+            tx.try_send(Ok(StreamChunk {
+                request_id: "r".into(),
+                index: 0,
+                delta: "Hi".into(),
+                token_id: 1,
+                thinking: None,
+                tool_calls: None,
+                finish_reason: None,
+                completion_tokens: None,
+            }))
+            .unwrap();
+            send_stream_end(&tx, Ok(StreamChunk::finished("r".into(), reason, 8)));
+            drop(tx);
+            assert_eq!(rx.recv().await.unwrap().unwrap().delta, "Hi");
+            let end = rx.recv().await.unwrap().unwrap();
+            assert_eq!(end.finish_reason, Some(reason));
+            assert_eq!(end.completion_tokens, Some(8));
+            assert!(rx.recv().await.is_none());
+        }
     }
 }

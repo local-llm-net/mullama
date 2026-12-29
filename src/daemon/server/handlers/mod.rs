@@ -8,7 +8,7 @@ mod vision;
 
 use crate::daemon::protocol::{
     generate_completion_id, unix_timestamp_secs, ChatChoice, ChatCompletionResponse, ChatMessage,
-    CompletionChoice, CompletionResponse, Response, Timings, Usage,
+    CompletionChoice, CompletionResponse, FinishReason, Response, Timings, Usage,
 };
 
 /// Build a chat completion response from generation output.
@@ -20,6 +20,7 @@ fn build_chat_completion_response(
     prompt_tokens: u32,
     completion_tokens: u32,
     timings: Option<Timings>,
+    finish_reason: FinishReason,
 ) -> Response {
     Response::ChatCompletion(ChatCompletionResponse {
         id: generate_completion_id(),
@@ -35,7 +36,7 @@ fn build_chat_completion_response(
                 tool_calls: None,
                 tool_call_id: None,
             },
-            finish_reason: Some("stop".to_string()),
+            finish_reason: Some(finish_reason.as_str().to_string()),
         }],
         usage: Usage {
             prompt_tokens,
@@ -56,6 +57,7 @@ fn build_completion_response(
     prompt_tokens: u32,
     completion_tokens: u32,
     timings: Option<Timings>,
+    finish_reason: FinishReason,
 ) -> Response {
     Response::Completion(CompletionResponse {
         id: generate_completion_id(),
@@ -65,7 +67,7 @@ fn build_completion_response(
         choices: vec![CompletionChoice {
             index: 0,
             text,
-            finish_reason: Some("stop".to_string()),
+            finish_reason: Some(finish_reason.as_str().to_string()),
         }],
         usage: Usage {
             prompt_tokens,
@@ -74,4 +76,35 @@ fn build_completion_response(
         },
         timings,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn buffered_completions_report_the_generation_reason() {
+        for (reason, expected) in [
+            (FinishReason::Stop, "stop"),
+            (FinishReason::Length, "length"),
+        ] {
+            let chat = build_chat_completion_response("m", "Hi".into(), 3, 2, None, reason);
+            let Response::ChatCompletion(chat) = chat else {
+                panic!("chat response expected")
+            };
+            let chat =
+                serde_json::to_value(crate::daemon::openai::ChatCompletionResponse::from(chat))
+                    .unwrap();
+            assert_eq!(chat["choices"][0]["finish_reason"], expected);
+            assert_eq!(chat["choices"][0]["message"]["content"], "Hi");
+            let text = build_completion_response("m", "Hi".into(), 3, 2, None, reason);
+            let Response::Completion(text) = text else {
+                panic!("text response expected")
+            };
+            let text = serde_json::to_value(crate::daemon::openai::CompletionResponse::from(text))
+                .unwrap();
+            assert_eq!(text["choices"][0]["finish_reason"], expected);
+            assert_eq!(text["choices"][0]["text"], "Hi");
+        }
+    }
 }

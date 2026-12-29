@@ -107,7 +107,7 @@ impl Daemon {
         self.active_requests.fetch_sub(1, Ordering::Relaxed);
 
         match result {
-            Ok((text, prompt_tokens, completion_tokens)) => {
+            Ok((text, prompt_tokens, completion_tokens, finish_reason)) => {
                 self.store.update_model_stats(
                     &loaded.alias,
                     1,
@@ -121,6 +121,7 @@ impl Daemon {
                     prompt_tokens,
                     completion_tokens,
                     None,
+                    finish_reason,
                 )
             }
             Err(e) => Response::error(ErrorCode::GenerationFailed, e.to_string()),

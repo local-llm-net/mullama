@@ -67,7 +67,7 @@ impl Daemon {
                 )
                 .await
             };
-            let (text, prompt_tokens, _completion_tokens, ..) =
+            let (text, prompt_tokens, completion_tokens, _, _, _, finish_reason) =
                 result.map_err(|e| Response::error(ErrorCode::GenerationFailed, e.to_string()))?;
             let reply = super::tool_chat::parse(&mut render, &text);
             let request_id = crate::daemon::protocol::generate_completion_id();
@@ -83,6 +83,8 @@ impl Daemon {
                         token_id: 0,
                         thinking: None,
                         tool_calls: None,
+                        finish_reason: None,
+                        completion_tokens: None,
                     }))
                     .await;
                 index += 1;
@@ -104,15 +106,24 @@ impl Daemon {
                     .collect();
                 let _ = tx
                     .send(Ok(StreamChunk {
-                        request_id: request_id_arc,
+                        request_id: request_id_arc.clone(),
                         index,
                         delta: String::new(),
                         token_id: 0,
                         thinking: None,
                         tool_calls: Some(deltas),
+                        finish_reason: None,
+                        completion_tokens: None,
                     }))
                     .await;
             }
+            let _ = tx
+                .send(Ok(StreamChunk::finished(
+                    request_id_arc,
+                    finish_reason,
+                    completion_tokens,
+                )))
+                .await;
             return Ok((rx, prompt_tokens, request_id, model_alias));
         }
 
@@ -305,7 +316,15 @@ impl Daemon {
         self.active_requests.fetch_sub(1, Ordering::Relaxed);
 
         match result {
-            Ok((text, prompt_tokens, completion_tokens, timings, new_cached, seq_state)) => {
+            Ok((
+                text,
+                prompt_tokens,
+                completion_tokens,
+                timings,
+                new_cached,
+                seq_state,
+                finish_reason,
+            )) => {
                 // Write back the updated cached-token sequence for the session,
                 // and persist the seq-state blob for restart-tolerance.
                 if let (Some(id), Some(cached)) = (session_id.as_ref(), new_cached) {
@@ -327,6 +346,7 @@ impl Daemon {
                         prompt_tokens,
                         completion_tokens,
                         Some(timings),
+                        finish_reason,
                     );
                 }
                 super::build_chat_completion_response(
@@ -335,6 +355,7 @@ impl Daemon {
                     prompt_tokens,
                     completion_tokens,
                     Some(timings),
+                    finish_reason,
                 )
             }
             Err(e) => Response::error(ErrorCode::GenerationFailed, e.to_string()),
@@ -379,7 +400,15 @@ impl Daemon {
         self.active_requests.fetch_sub(1, Ordering::Relaxed);
 
         match result {
-            Ok((text, prompt_tokens, completion_tokens, timings, _new_cached, _seq_state)) => {
+            Ok((
+                text,
+                prompt_tokens,
+                completion_tokens,
+                timings,
+                _new_cached,
+                _seq_state,
+                finish_reason,
+            )) => {
                 self.store.update_model_stats(
                     &loaded.alias,
                     1,
@@ -393,6 +422,7 @@ impl Daemon {
                     prompt_tokens,
                     completion_tokens,
                     Some(timings),
+                    finish_reason,
                 )
             }
             Err(e) => Response::error(ErrorCode::GenerationFailed, e.to_string()),

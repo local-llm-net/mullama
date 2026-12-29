@@ -5,8 +5,8 @@
 use crate::chat_template::{ChatRender, ChatTemplates};
 use crate::daemon::protocol::{
     generate_completion_id, unix_timestamp_secs, ChatChoice, ChatCompletionParams,
-    ChatCompletionResponse, ChatMessage, FunctionCall, Response, Timings, Tool, ToolCall,
-    ToolChoice, Usage,
+    ChatCompletionResponse, ChatMessage, FinishReason, FunctionCall, Response, Timings, Tool,
+    ToolCall, ToolChoice, Usage,
 };
 use crate::{Model, MullamaError};
 
@@ -122,8 +122,11 @@ pub(super) fn response(
     prompt_tokens: u32,
     completion_tokens: u32,
     timings: Option<Timings>,
+    finish_reason: FinishReason,
 ) -> Response {
-    let finish = if reply.tool_calls.is_empty() {
+    let finish = if finish_reason == FinishReason::Length {
+        "length"
+    } else if reply.tool_calls.is_empty() {
         "stop"
     } else {
         "tool_calls"
@@ -158,4 +161,41 @@ pub(super) fn response(
             .reasoning
             .map(|content| crate::daemon::protocol::ThinkingContent { content, tokens: 0 }),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn truncation_takes_precedence_over_parsed_calls() {
+        for (reason, has_calls, expected) in [
+            (FinishReason::Stop, false, "stop"),
+            (FinishReason::Stop, true, "tool_calls"),
+            (FinishReason::Length, false, "length"),
+            (FinishReason::Length, true, "length"),
+        ] {
+            let reply = ParsedReply {
+                content: "Hi".into(),
+                reasoning: None,
+                tool_calls: if has_calls {
+                    vec![ToolCall {
+                        id: "call_1".into(),
+                        call_type: "function".into(),
+                        function: FunctionCall {
+                            name: "f".into(),
+                            arguments: "{}".into(),
+                        },
+                    }]
+                } else {
+                    vec![]
+                },
+            };
+            let Response::ChatCompletion(resp) = response("m", reply, 3, 2, None, reason) else {
+                panic!("chat response expected")
+            };
+            assert_eq!(resp.choices[0].finish_reason.as_deref(), Some(expected));
+            assert_eq!(resp.choices[0].message.tool_calls.is_some(), has_calls);
+        }
+    }
 }

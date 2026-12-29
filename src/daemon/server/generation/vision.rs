@@ -3,7 +3,7 @@ use std::sync::Arc;
 use tokio::sync::mpsc;
 
 use super::super::super::models::{LoadedModel, RequestGuard};
-use super::super::super::protocol::StreamItem;
+use super::super::super::protocol::{FinishReason, StreamItem};
 use super::super::Daemon;
 use super::common::{generate_tokens, TokenSink};
 use crate::{Bitmap, MullamaError, SamplerParams};
@@ -18,7 +18,7 @@ impl Daemon {
         max_tokens: u32,
         sampler_params: SamplerParams,
         stop_sequences: &[String],
-    ) -> Result<(String, u32, u32), MullamaError> {
+    ) -> Result<(String, u32, u32, FinishReason), MullamaError> {
         let mut ctx_guard = loaded.acquire_context().await;
         let mtmd_ref = loaded.mtmd_context.as_ref().ok_or_else(|| {
             MullamaError::MultimodalError("No multimodal context available".to_string())
@@ -61,7 +61,12 @@ impl Daemon {
 
         self.models.add_tokens(result.completion_tokens as u64);
 
-        Ok((result.generated, prompt_tokens, result.completion_tokens))
+        Ok((
+            result.generated,
+            prompt_tokens,
+            result.completion_tokens,
+            result.finish_reason,
+        ))
     }
 
     /// Generate text with vision input and streaming.

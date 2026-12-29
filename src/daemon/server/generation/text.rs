@@ -4,7 +4,7 @@ use std::time::Instant;
 use tokio::sync::mpsc;
 
 use super::super::super::models::{LoadedModel, RequestGuard};
-use super::super::super::protocol::{StreamItem, Timings};
+use super::super::super::protocol::{FinishReason, StreamItem, Timings};
 use super::super::batcher::check_prompt_fits;
 use super::super::session::common_prefix_len;
 use super::super::Daemon;
@@ -51,6 +51,7 @@ impl Daemon {
             Timings,
             Option<Vec<TokenId>>,
             Option<Vec<u8>>,
+            FinishReason,
         ),
         MullamaError,
     > {
@@ -217,13 +218,14 @@ impl Daemon {
             timings,
             result.3,
             result.4,
+            result.0.finish_reason,
         ))
     }
 
     /// Phase-C batched-decode path. Submits the request to the model's
     /// `BatchScheduler` and awaits the response. Returns the same shape
     /// `generate_text` does (text, prompt_tokens, completion_tokens,
-    /// timings, no kv_reuse, no seq-state blob), so callers can A/B switch
+    /// timings, no kv_reuse, no seq-state blob, finish reason), so callers can A/B switch
     /// without changing their unpacking.
     ///
     /// Tracer-bullet limitations (lifted in follow-ups):
@@ -251,6 +253,7 @@ impl Daemon {
             crate::daemon::protocol::Timings,
             Option<Vec<TokenId>>,
             Option<Vec<u8>>,
+            FinishReason,
         ),
         MullamaError,
     > {
@@ -311,6 +314,7 @@ impl Daemon {
             outcome.timings,
             None,
             None,
+            outcome.finish_reason,
         ))
     }
 

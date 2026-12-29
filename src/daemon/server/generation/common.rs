@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use tokio::sync::mpsc;
 
-use super::super::super::protocol::{ResponseFormat, StreamChunk, StreamItem};
+use super::super::super::protocol::{FinishReason, ResponseFormat, StreamChunk, StreamItem};
 use super::super::prompt::find_stop_in_recent_window;
 use crate::{token::TokenId, Context, Model, MullamaError, SamplerChain};
 
@@ -22,6 +22,7 @@ pub(super) enum TokenSink<'a> {
 pub(super) struct GenerationResult {
     pub generated: String,
     pub completion_tokens: u32,
+    pub finish_reason: FinishReason,
     pub eval_ns: u64,
     /// Token ids that were actually fed back into the KV cache (i.e. decoded
     /// via `decode_single`), in order. EOG/stop tokens that broke the loop
@@ -54,6 +55,9 @@ pub(super) fn generate_tokens(
         TokenSink::Stream { .. } => 256,
     });
     let mut completion_tokens = 0u32;
+    // Exhausting the context-capped budget is truncation; EOG and stop
+    // sequences override this independently of the completion-token count.
+    let mut finish_reason = FinishReason::Length;
     let mut eval_ns = 0u64;
     let mut generated_tokens: Vec<TokenId> = Vec::with_capacity(max_tokens as usize);
 
@@ -65,6 +69,7 @@ pub(super) fn generate_tokens(
     for _ in 0..max_tokens {
         if let TokenSink::Stream { cancel_flag, .. } = sink {
             if cancel_flag.load(Ordering::Relaxed) {
+                finish_reason = FinishReason::Stop;
                 break;
             }
         }
@@ -78,6 +83,7 @@ pub(super) fn generate_tokens(
             // this it would report one fewer completion token than Ollama for
             // every EOG-terminated generation.
             completion_tokens += 1;
+            finish_reason = FinishReason::Stop;
             break;
         }
 
@@ -97,6 +103,8 @@ pub(super) fn generate_tokens(
                             token_id: next_token,
                             thinking: None,
                             tool_calls: None,
+                            finish_reason: None,
+                            completion_tokens: None,
                         };
                         let _ = tx.blocking_send(Ok(chunk));
                     }
@@ -109,6 +117,7 @@ pub(super) fn generate_tokens(
                 return Ok(GenerationResult {
                     generated,
                     completion_tokens,
+                    finish_reason: FinishReason::Stop,
                     eval_ns,
                     generated_tokens,
                 });
@@ -127,6 +136,8 @@ pub(super) fn generate_tokens(
                         token_id: next_token,
                         thinking: None,
                         tool_calls: None,
+                        finish_reason: None,
+                        completion_tokens: None,
                     };
                     if tx.blocking_send(Ok(chunk)).is_err() {
                         break;
@@ -162,6 +173,8 @@ pub(super) fn generate_tokens(
                 token_id: last_token_id,
                 thinking: None,
                 tool_calls: None,
+                finish_reason: None,
+                completion_tokens: None,
             };
             let _ = tx.blocking_send(Ok(chunk));
         }
@@ -170,6 +183,7 @@ pub(super) fn generate_tokens(
     Ok(GenerationResult {
         generated,
         completion_tokens,
+        finish_reason,
         eval_ns,
         generated_tokens,
     })
