@@ -122,6 +122,7 @@ nav:
     - REST API: daemon/rest-api.md
     - OpenAI Compatibility: daemon/openai-api.md
     - Anthropic Compatibility: daemon/anthropic-api.md
+    - Use with Other Tools: daemon/integrations.md
     - Web UI: daemon/web-ui.md
     - Remote Access (beta): daemon/remote-access.md
     - TUI Chat: daemon/tui.md
