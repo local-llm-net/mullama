@@ -96,7 +96,7 @@ futures = { version = "0.3", optional = true }
 async-stream = { version = "0.3", optional = true }
 
 # Web framework integration
-axum = { version = "0.7", features = ["ws"], optional = true }
+axum = { version = "0.8", features = ["ws"], optional = true }
 tower = { version = "0.4", features = ["timeout", "limit"], optional = true }
 tower-http = { version = "0.5", features = ["cors", "trace"], optional = true }
 

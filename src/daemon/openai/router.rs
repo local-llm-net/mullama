@@ -19,7 +19,7 @@ pub fn create_openai_router(daemon: AppState) -> Router {
         .route("/v1/chat/completions", post(super::chat::chat_completions))
         .route("/v1/completions", post(super::completions::completions))
         .route("/v1/models", get(super::models::list_models))
-        .route("/v1/models/:model", get(super::models::get_model))
+        .route("/v1/models/{model}", get(super::models::get_model))
         .route("/v1/embeddings", post(super::embeddings::embeddings))
         .route("/v1/tokenize", post(super::tokenize::tokenize))
         .route(
@@ -30,15 +30,18 @@ pub fn create_openai_router(daemon: AppState) -> Router {
         .route("/api/models/pull", post(super::models::api_pull_model))
         .route("/api/models/load", post(super::models::api_load_model))
         .route(
-            "/api/models/:name/unload",
+            "/api/models/{name}/unload",
             post(super::models::api_unload_model),
         )
-        .route("/api/models/:name", delete(super::models::api_delete_model))
-        .route("/api/models/:name", get(super::models::api_get_model))
+        .route(
+            "/api/models/{name}",
+            delete(super::models::api_delete_model),
+        )
+        .route("/api/models/{name}", get(super::models::api_get_model))
         .route("/api/system/status", get(super::system::api_system_status))
         .route("/api/defaults", get(super::defaults::api_list_defaults))
         .route(
-            "/api/defaults/:name/use",
+            "/api/defaults/{name}/use",
             post(super::defaults::api_use_default),
         )
         .route("/status", get(super::system::status))
@@ -80,7 +83,7 @@ pub fn create_openai_router(daemon: AppState) -> Router {
         public = public
             .route("/ui", get(super::ui::ui_redirect))
             .route("/ui/", get(super::ui::serve_ui_handler))
-            .route("/ui/*path", get(super::ui::serve_ui_handler));
+            .route("/ui/{*path}", get(super::ui::serve_ui_handler));
     }
 
     public
