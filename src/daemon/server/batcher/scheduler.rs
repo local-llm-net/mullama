@@ -10,6 +10,7 @@ use std::time::Instant;
 
 use tokio::sync::mpsc;
 
+use crate::daemon::protocol::FinishReason;
 use crate::memory_monitor::{MemoryMonitor, MemoryPressure};
 use crate::sys;
 use crate::token::TokenId;
@@ -487,7 +488,7 @@ impl BatchScheduler {
             }
         }
         for si in cancel_finalize {
-            self.slots[si].finalize_ok();
+            self.slots[si].finalize_ok(FinishReason::Stop);
         }
 
         // Total batch capacity = the context's `n_batch`. We must keep
@@ -666,7 +667,7 @@ impl BatchScheduler {
 
         // Sample + accept per slot. Borrows are split: `context` (one field
         // of self) and `slot.task.sampler` (different field) can coexist.
-        let mut to_finalize: Vec<usize> = Vec::new();
+        let mut to_finalize: Vec<(usize, FinishReason)> = Vec::new();
         for si in 0..self.slots.len() {
             let Some(batch_pos) = logits_pos[si] else {
                 continue;
@@ -708,7 +709,7 @@ impl BatchScheduler {
                 generated_len = generated.len();
             }
             let step = after_sample(self.model.token_is_eog(token), generated_len, max_tokens);
-            let mut finished = step.finished;
+            let mut finish_reason = step.finish_reason;
             if step.emit_text {
                 let new_piece = self
                     .model
@@ -723,7 +724,7 @@ impl BatchScheduler {
                     *next_token = token;
                     text_so_far.push_str(&new_piece);
                     if max_stop_len > 0 && stop_seqs.iter().any(|s| text_so_far.contains(s)) {
-                        finished = true;
+                        finish_reason = Some(FinishReason::Stop);
                     }
                 }
                 // Stream the per-token chunk if this slot is in streaming
@@ -731,12 +732,12 @@ impl BatchScheduler {
                 // so a slow consumer can't stall the scheduler.
                 self.slots[si].emit_token_chunk(new_piece, token);
             }
-            if finished {
-                to_finalize.push(si);
+            if let Some(reason) = finish_reason {
+                to_finalize.push((si, reason));
             }
         }
-        for si in to_finalize {
-            self.slots[si].finalize_ok();
+        for (si, reason) in to_finalize {
+            self.slots[si].finalize_ok(reason);
         }
         // No per-tick `llama_batch_free` here: `self.batch_buf` is reused
         // across ticks and freed once in `BatchScheduler::Drop`. The `batch`
@@ -762,7 +763,7 @@ struct AfterSample {
     /// Append the token's text to the reply (and stream it).
     emit_text: bool,
     /// The slot is done after this token.
-    finished: bool,
+    finish_reason: Option<FinishReason>,
 }
 
 /// An end token stops the slot and has no text. The token that reaches
@@ -771,7 +772,13 @@ struct AfterSample {
 fn after_sample(is_eog: bool, generated_len: usize, max_tokens: u32) -> AfterSample {
     AfterSample {
         emit_text: !is_eog && generated_len <= max_tokens as usize,
-        finished: is_eog || generated_len >= max_tokens as usize,
+        finish_reason: if is_eog {
+            Some(FinishReason::Stop)
+        } else if generated_len >= max_tokens as usize {
+            Some(FinishReason::Length)
+        } else {
+            None
+        },
     }
 }
 
@@ -842,7 +849,7 @@ mod after_sample_tests {
             if step.emit_text {
                 text.push_str(token.unwrap_or_default());
             }
-            if step.finished {
+            if step.finish_reason.is_some() {
                 return (text, i + 1);
             }
         }
@@ -862,5 +869,34 @@ mod after_sample_tests {
         let tokens = [Some("Hi"), None, Some("x")];
         assert_eq!(reply(&tokens, 10), ("Hi".to_string(), 2));
         assert_eq!(reply(&tokens, 2), ("Hi".to_string(), 2));
+    }
+
+    #[test]
+    fn eog_wins_at_the_limit_and_context_exhaustion_is_length() {
+        use super::cap_to_context;
+        use crate::daemon::protocol::FinishReason;
+        assert_eq!(
+            after_sample(true, 8, 8).finish_reason,
+            Some(FinishReason::Stop)
+        );
+        assert_eq!(
+            after_sample(false, 8, 8).finish_reason,
+            Some(FinishReason::Length)
+        );
+        assert_eq!(after_sample(false, 7, 8).finish_reason, None);
+        let capped = cap_to_context(100, 24, 32);
+        assert_eq!(capped, 8);
+        assert_eq!(
+            after_sample(false, 8, capped).finish_reason,
+            Some(FinishReason::Length)
+        );
+        assert_eq!(
+            after_sample(true, 8, capped).finish_reason,
+            Some(FinishReason::Stop)
+        );
+        assert_eq!(
+            after_sample(false, 1, 0).finish_reason,
+            Some(FinishReason::Length)
+        );
     }
 }

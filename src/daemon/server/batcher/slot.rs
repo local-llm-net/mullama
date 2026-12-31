@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use tokio::sync::{mpsc, oneshot};
 
-use crate::daemon::protocol::{StreamChunk, StreamItem};
+use crate::daemon::protocol::{FinishReason, StreamChunk, StreamItem};
 use crate::sampling::SamplerChain;
 use crate::token::TokenId;
 use crate::MullamaError;
@@ -204,6 +204,8 @@ impl Slot {
             token_id,
             thinking: None,
             tool_calls: None,
+            finish_reason: None,
+            completion_tokens: None,
         };
         // Try non-blocking first — common case is the consumer is keeping
         // up and try_send fits in one cheap atomic.
@@ -236,7 +238,7 @@ impl Slot {
 
     /// Mark the slot as finished and ship the response. Resets to Idle so the
     /// scheduler can claim it for the next task on the next tick.
-    pub(super) fn finalize_ok(&mut self) {
+    pub(super) fn finalize_ok(&mut self, finish_reason: FinishReason) {
         let Some(task) = self.task.take() else { return };
         let (text, completion_tokens, generated_tokens) =
             match std::mem::replace(&mut self.state, SlotState::Idle) {
@@ -292,11 +294,15 @@ impl Slot {
                     text,
                     prompt_tokens: task.prompt_tokens,
                     completion_tokens,
+                    finish_reason,
                     timings,
                 }));
             }
-            ReplySink::Streaming { tx, .. } => {
-                drop(tx);
+            ReplySink::Streaming { tx, request_id, .. } => {
+                let chunk = StreamChunk::finished(request_id, finish_reason, completion_tokens);
+                tokio::spawn(async move {
+                    let _ = tx.send(Ok(chunk)).await;
+                });
             }
             ReplySink::Buffered(None) => {} // already replied (shouldn't happen)
         }
@@ -320,5 +326,69 @@ impl Slot {
         }
         self.state = SlotState::Idle;
         self.last_finalized = Instant::now();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn generating_slot(reply: ReplyMode) -> Slot {
+        let mut slot = Slot::new(0);
+        slot.assign(
+            BatchTask {
+                prompt_tokens: vec![1, 2, 3],
+                max_tokens: 2,
+                sampler_params: crate::SamplerParams::default(),
+                stop_sequences: vec![],
+                grammar_gbnf: None,
+                render_special: false,
+                reply,
+                session_id: None,
+                restore: None,
+                cancel: None,
+            },
+            SamplerChain::with_defaults(),
+            0,
+            0,
+        )
+        .unwrap();
+        slot.state = SlotState::Generating {
+            n_past: 4,
+            next_token: 5,
+            generated: vec![4, 5],
+            text_so_far: "Hi".into(),
+        };
+        slot
+    }
+
+    #[tokio::test]
+    async fn buffered_and_streamed_outcomes_keep_the_reason_and_token_count() {
+        for reason in [FinishReason::Stop, FinishReason::Length] {
+            let (tx, rx) = oneshot::channel();
+            let mut slot = generating_slot(ReplyMode::Buffered { tx });
+            slot.finalize_ok(reason);
+            let outcome = rx.await.unwrap().unwrap();
+            assert_eq!(outcome.finish_reason, reason);
+            assert_eq!(outcome.completion_tokens, 2);
+            assert_eq!(outcome.text, "Hi");
+            assert!(slot.is_idle());
+
+            let (tx, mut rx) = mpsc::channel(1);
+            let mut slot = generating_slot(ReplyMode::Streaming {
+                tx,
+                request_id: "r".into(),
+                index: 0,
+            });
+            slot.emit_token_chunk("Hi".into(), 5);
+            // The full channel must retain the terminal reason until the reader catches up.
+            slot.finalize_ok(reason);
+            assert_eq!(rx.recv().await.unwrap().unwrap().delta, "Hi");
+            let end = rx.recv().await.unwrap().unwrap();
+            assert_eq!(end.finish_reason, Some(reason));
+            assert_eq!(end.completion_tokens, Some(2));
+            assert!(rx.recv().await.is_none());
+            assert!(slot.is_idle());
+        }
     }
 }

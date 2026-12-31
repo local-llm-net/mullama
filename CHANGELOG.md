@@ -14,6 +14,7 @@
 - `format-conversion` builds against **FFmpeg 6 to 9** (Ubuntu 24.04: 6.1, Ubuntu 26.04: 8.0, current Homebrew: 9.1) instead of only FFmpeg 6 and older. It now uses `ffmpeg-sys-next` 9.1 from crates.io, which detects the installed FFmpeg version, instead of a vendored copy of 6.1.
 
 ### Fixed
+- Replies cut by `max_tokens` or a full context window report `length` (OpenAI/Ollama) or `max_tokens` (Anthropic), including streaming and tool replies. Anthropic streams include the final `message_delta`; Ollama final responses include `done_reason` (#116).
 - Batched mode (the default on macOS): a reply that reached `max_tokens` lost the text of its last token, so `max_tokens: 1` returned an empty reply (#111).
 - A generation that fails after its stream opened ends with an error (an `error` event or line, by API) instead of `finish_reason: "stop"`, `done: true` or `message_stop`. Batched mode still ends such a reply as if it were complete (#112).
 - Streaming requests (`/v1/chat/completions`, `/api/chat` and the other text routes) with a prompt longer than the context window return the same HTTP error as without streaming, instead of 200 with an empty reply (#112).

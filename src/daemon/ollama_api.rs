@@ -18,7 +18,7 @@ use std::sync::Arc;
 use tokio::sync::mpsc::Receiver;
 
 use super::openai::AppState;
-use super::protocol::StreamItem;
+use super::protocol::{FinishReason, StreamItem};
 use super::server::Daemon;
 
 // ============================================================================
@@ -99,6 +99,8 @@ pub struct OllamaGenerateResponse {
     pub response: String,
     pub done: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub done_reason: Option<FinishReason>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub total_duration: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub load_duration: Option<u64>,
@@ -114,6 +116,8 @@ pub struct OllamaChatResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<OllamaChatMessage>,
     pub done: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub done_reason: Option<FinishReason>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_duration: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -282,18 +286,22 @@ fn ndjson_line(value: &impl Serialize) -> String {
 }
 
 /// Build an NDJSON response from a generation: one line per chunk, then the
-/// `done` line with the number of chunks. If the generation fails, the stream
-/// ends with an `error` line instead, as Ollama does.
+/// `done` line with the generation's reason and token count (falling back to
+/// the chunk count if unavailable). Failures end with an `error` line instead.
 fn ndjson_response(
     rx: Receiver<StreamItem>,
     on_text: impl FnMut(String) -> String + Send + 'static,
-    done: impl FnOnce(u32) -> String + Send + 'static,
+    done: impl FnOnce(u32, FinishReason) -> String + Send + 'static,
 ) -> Response {
     let lines = futures::stream::unfold(
         (rx, on_text, Some(done), 0u32),
         |(mut rx, mut on_text, mut done, mut count)| async move {
             done.as_ref()?;
             let line = match rx.recv().await {
+                Some(Ok(chunk)) if chunk.finish_reason.is_some() => (done.take()?)(
+                    chunk.completion_tokens.unwrap_or(count),
+                    chunk.finish_reason.unwrap(),
+                ),
                 Some(Ok(chunk)) => {
                     count += 1;
                     on_text(chunk.delta)
@@ -302,7 +310,7 @@ fn ndjson_response(
                     done = None;
                     ndjson_line(&serde_json::json!({ "error": message }))
                 }
-                None => (done.take()?)(count),
+                None => (done.take()?)(count, FinishReason::Stop),
             };
             Some((line, (rx, on_text, done, count)))
         },
@@ -314,6 +322,84 @@ fn ndjson_response(
         .body(Body::from_stream(lines))
         .unwrap()
         .into_response()
+}
+
+fn generate_stream_to_ndjson(
+    rx: Receiver<StreamItem>,
+    prompt_tokens: u32,
+    model_name: String,
+    model_alias: String,
+) -> Response {
+    ndjson_response(
+        rx,
+        move |text| {
+            ndjson_line(&OllamaGenerateResponse {
+                model: model_name.clone(),
+                response: text,
+                done: false,
+                done_reason: None,
+                total_duration: None,
+                load_duration: None,
+                prompt_eval_count: Some(prompt_tokens),
+                eval_count: None,
+            })
+        },
+        move |token_count, finish_reason| {
+            ndjson_line(&OllamaGenerateResponse {
+                model: model_alias,
+                response: String::new(),
+                done: true,
+                done_reason: Some(finish_reason),
+                total_duration: None,
+                load_duration: None,
+                prompt_eval_count: Some(prompt_tokens),
+                eval_count: Some(token_count),
+            })
+        },
+    )
+}
+
+fn chat_stream_to_ndjson(
+    rx: Receiver<StreamItem>,
+    prompt_tokens: u32,
+    model_name: String,
+    model_alias: String,
+) -> Response {
+    ndjson_response(
+        rx,
+        move |text| {
+            ndjson_line(&OllamaChatResponse {
+                model: model_name.clone(),
+                message: Some(OllamaChatMessage {
+                    role: "assistant".to_string(),
+                    content: text,
+                    tool_calls: None,
+                    tool_name: None,
+                }),
+                done: false,
+                done_reason: None,
+                total_duration: None,
+                prompt_eval_count: Some(prompt_tokens),
+                eval_count: None,
+            })
+        },
+        move |token_count, finish_reason| {
+            ndjson_line(&OllamaChatResponse {
+                model: model_alias,
+                message: Some(OllamaChatMessage {
+                    role: "assistant".to_string(),
+                    content: String::new(),
+                    tool_calls: None,
+                    tool_name: None,
+                }),
+                done: true,
+                done_reason: Some(finish_reason),
+                total_duration: None,
+                prompt_eval_count: Some(prompt_tokens),
+                eval_count: Some(token_count),
+            })
+        },
+    )
 }
 
 async fn ollama_generate(
@@ -358,31 +444,7 @@ async fn ollama_generate(
 
         match daemon.handle_completion_streaming(params).await {
             Ok((rx, prompt_tokens, _request_id, model_name)) => {
-                return ndjson_response(
-                    rx,
-                    move |text| {
-                        ndjson_line(&OllamaGenerateResponse {
-                            model: model_name.clone(),
-                            response: text,
-                            done: false,
-                            total_duration: None,
-                            load_duration: None,
-                            prompt_eval_count: Some(prompt_tokens),
-                            eval_count: None,
-                        })
-                    },
-                    move |token_count| {
-                        ndjson_line(&OllamaGenerateResponse {
-                            model: model_alias,
-                            response: String::new(),
-                            done: true,
-                            total_duration: None,
-                            load_duration: None,
-                            prompt_eval_count: Some(prompt_tokens),
-                            eval_count: Some(token_count),
-                        })
-                    },
-                );
+                return generate_stream_to_ndjson(rx, prompt_tokens, model_name, model_alias);
             }
             Err(e) => {
                 let error_msg =
@@ -413,12 +475,21 @@ async fn ollama_generate(
         )
         .await
     {
-        Ok((text, prompt_tokens, completion_tokens, _timings, _new_cached, _seq_state)) => {
+        Ok((
+            text,
+            prompt_tokens,
+            completion_tokens,
+            _timings,
+            _new_cached,
+            _seq_state,
+            finish_reason,
+        )) => {
             let elapsed = start.elapsed();
             OllamaGenerateResponse {
                 model: model_alias,
                 response: text,
                 done: true,
+                done_reason: Some(finish_reason),
                 total_duration: Some(elapsed.as_nanos() as u64),
                 load_duration: Some(0),
                 prompt_eval_count: Some(prompt_tokens),
@@ -512,39 +583,7 @@ async fn ollama_chat(
 
         match daemon.handle_completion_streaming(params).await {
             Ok((rx, prompt_tokens, _request_id, model_name)) => {
-                return ndjson_response(
-                    rx,
-                    move |text| {
-                        ndjson_line(&OllamaChatResponse {
-                            model: model_name.clone(),
-                            message: Some(OllamaChatMessage {
-                                role: "assistant".to_string(),
-                                content: text,
-                                tool_calls: None,
-                                tool_name: None,
-                            }),
-                            done: false,
-                            total_duration: None,
-                            prompt_eval_count: Some(prompt_tokens),
-                            eval_count: None,
-                        })
-                    },
-                    move |token_count| {
-                        ndjson_line(&OllamaChatResponse {
-                            model: model_alias,
-                            message: Some(OllamaChatMessage {
-                                role: "assistant".to_string(),
-                                content: String::new(),
-                                tool_calls: None,
-                                tool_name: None,
-                            }),
-                            done: true,
-                            total_duration: None,
-                            prompt_eval_count: Some(prompt_tokens),
-                            eval_count: Some(token_count),
-                        })
-                    },
-                );
+                return chat_stream_to_ndjson(rx, prompt_tokens, model_name, model_alias);
             }
             Err(e) => {
                 let error_msg =
@@ -575,7 +614,15 @@ async fn ollama_chat(
         )
         .await
     {
-        Ok((text, prompt_tokens, completion_tokens, _timings, _new_cached, _seq_state)) => {
+        Ok((
+            text,
+            prompt_tokens,
+            completion_tokens,
+            _timings,
+            _new_cached,
+            _seq_state,
+            finish_reason,
+        )) => {
             let elapsed = start.elapsed();
             OllamaChatResponse {
                 model: model_alias,
@@ -586,6 +633,7 @@ async fn ollama_chat(
                     tool_name: None,
                 }),
                 done: true,
+                done_reason: Some(finish_reason),
                 total_duration: Some(elapsed.as_nanos() as u64),
                 prompt_eval_count: Some(prompt_tokens),
                 eval_count: Some(completion_tokens),
@@ -716,11 +764,28 @@ async fn ollama_chat_structured(
             return (axum::http::StatusCode::INTERNAL_SERVER_ERROR, Json(resp)).into_response();
         }
     };
-    let elapsed = start.elapsed();
+    structured_chat_response(
+        resp,
+        req.model,
+        start.elapsed().as_nanos() as u64,
+        should_stream,
+    )
+}
 
+fn structured_chat_response(
+    resp: crate::daemon::protocol::ChatCompletionResponse,
+    model: String,
+    total_duration: u64,
+    should_stream: bool,
+) -> Response {
     let Some(choice) = resp.choices.into_iter().next() else {
         let resp = serde_json::json!({ "error": "no reply generated" });
         return (axum::http::StatusCode::INTERNAL_SERVER_ERROR, Json(resp)).into_response();
+    };
+    let finish_reason = if choice.finish_reason.as_deref() == Some("length") {
+        FinishReason::Length
+    } else {
+        FinishReason::Stop
     };
     let message = OllamaChatMessage {
         role: "assistant".to_string(),
@@ -731,10 +796,11 @@ async fn ollama_chat_structured(
 
     if !should_stream {
         return Json(OllamaChatResponse {
-            model: req.model,
+            model,
             message: Some(message),
             done: true,
-            total_duration: Some(elapsed.as_nanos() as u64),
+            done_reason: Some(finish_reason),
+            total_duration: Some(total_duration),
             prompt_eval_count: Some(resp.usage.prompt_tokens),
             eval_count: Some(resp.usage.completion_tokens),
         })
@@ -742,15 +808,16 @@ async fn ollama_chat_structured(
     }
 
     let chunk = OllamaChatResponse {
-        model: req.model.clone(),
+        model: model.clone(),
         message: Some(message),
         done: false,
+        done_reason: None,
         total_duration: None,
         prompt_eval_count: None,
         eval_count: None,
     };
     let last = OllamaChatResponse {
-        model: req.model,
+        model,
         message: Some(OllamaChatMessage {
             role: "assistant".to_string(),
             content: String::new(),
@@ -758,7 +825,8 @@ async fn ollama_chat_structured(
             tool_name: None,
         }),
         done: true,
-        total_duration: Some(elapsed.as_nanos() as u64),
+        done_reason: Some(finish_reason),
+        total_duration: Some(total_duration),
         prompt_eval_count: Some(resp.usage.prompt_tokens),
         eval_count: Some(resp.usage.completion_tokens),
     };
@@ -986,6 +1054,8 @@ mod tests {
             token_id: 0,
             thinking: None,
             tool_calls: None,
+            finish_reason: None,
+            completion_tokens: None,
         };
         for (last, expected) in [
             (
@@ -1000,7 +1070,7 @@ mod tests {
                 tx.send(item).await.unwrap();
             }
             drop(tx);
-            let response = ndjson_response(rx, |t| t + "\n", |n| format!("done {n}\n"));
+            let response = ndjson_response(rx, |t| t + "\n", |n, _| format!("done {n}\n"));
             let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
                 .await
                 .unwrap();
@@ -1130,5 +1200,154 @@ mod tests {
 
         let (status, _) = send(Some("application/json"), r#"{"other":1}"#).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+
+    #[test]
+    fn buffered_responses_serialize_done_reason_for_both_routes() {
+        for (reason, expected) in [
+            (FinishReason::Stop, "stop"),
+            (FinishReason::Length, "length"),
+        ] {
+            let generate = OllamaGenerateResponse {
+                model: "m".into(),
+                response: "Hi".into(),
+                done: true,
+                done_reason: Some(reason),
+                total_duration: None,
+                load_duration: None,
+                prompt_eval_count: Some(3),
+                eval_count: Some(8),
+            };
+            let chat = OllamaChatResponse {
+                model: "m".into(),
+                message: None,
+                done: true,
+                done_reason: Some(reason),
+                total_duration: None,
+                prompt_eval_count: Some(3),
+                eval_count: Some(8),
+            };
+            for json in [
+                serde_json::to_value(generate).unwrap(),
+                serde_json::to_value(chat).unwrap(),
+            ] {
+                assert_eq!(json["done"], true);
+                assert_eq!(json["done_reason"], expected);
+                assert_eq!(json["eval_count"], 8);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn streamed_responses_put_done_reason_only_on_the_final_line() {
+        use crate::daemon::protocol::StreamChunk;
+        for writer in [generate_stream_to_ndjson, chat_stream_to_ndjson] {
+            for (reason, expected) in [
+                (FinishReason::Stop, "stop"),
+                (FinishReason::Length, "length"),
+            ] {
+                let (tx, rx) = tokio::sync::mpsc::channel(4);
+                tx.send(Ok(StreamChunk {
+                    request_id: "r".into(),
+                    index: 0,
+                    delta: "Hi".into(),
+                    token_id: 1,
+                    thinking: None,
+                    tool_calls: None,
+                    finish_reason: None,
+                    completion_tokens: None,
+                }))
+                .await
+                .unwrap();
+                tx.send(Ok(StreamChunk::finished("r".into(), reason, 8)))
+                    .await
+                    .unwrap();
+                drop(tx);
+                let response = writer(rx, 3, "m".into(), "m".into());
+                let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+                    .await
+                    .unwrap();
+                let body = String::from_utf8(bytes.to_vec()).unwrap();
+                let lines: Vec<serde_json::Value> = body
+                    .lines()
+                    .map(|l| serde_json::from_str(l).unwrap())
+                    .collect();
+                assert_eq!(lines.len(), 2, "{body}");
+                assert_eq!(lines[0]["done"], false);
+                assert!(lines[0].get("done_reason").is_none());
+                assert_eq!(lines[1]["done"], true);
+                assert_eq!(lines[1]["done_reason"], expected);
+                assert_eq!(lines[1]["eval_count"], 8);
+                assert_eq!(lines[1]["prompt_eval_count"], 3);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn structured_chat_preserves_the_reason_in_json_and_ndjson() {
+        use crate::daemon::protocol::{
+            ChatChoice, ChatCompletionResponse, ChatMessage, FunctionCall, ToolCall, Usage,
+        };
+        for stream in [false, true] {
+            for (finish, expected) in [
+                ("stop", "stop"),
+                ("tool_calls", "stop"),
+                ("length", "length"),
+            ] {
+                let resp = ChatCompletionResponse {
+                    id: "r".into(),
+                    object: "chat.completion".into(),
+                    created: 0,
+                    model: "m".into(),
+                    choices: vec![ChatChoice {
+                        index: 0,
+                        message: ChatMessage {
+                            role: "assistant".into(),
+                            content: "Hi".into(),
+                            name: None,
+                            tool_calls: Some(vec![ToolCall {
+                                id: "call_1".into(),
+                                call_type: "function".into(),
+                                function: FunctionCall {
+                                    name: "f".into(),
+                                    arguments: "{}".into(),
+                                },
+                            }]),
+                            tool_call_id: None,
+                        },
+                        finish_reason: Some(finish.into()),
+                    }],
+                    usage: Usage {
+                        prompt_tokens: 3,
+                        completion_tokens: 8,
+                        total_tokens: 11,
+                    },
+                    timings: None,
+                    thinking: None,
+                };
+                let response = structured_chat_response(resp, "m".into(), 100, stream);
+                let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+                    .await
+                    .unwrap();
+                let body = String::from_utf8(bytes.to_vec()).unwrap();
+                let lines: Vec<serde_json::Value> = body
+                    .lines()
+                    .map(|l| serde_json::from_str(l).unwrap())
+                    .collect();
+                assert_eq!(lines.len(), if stream { 2 } else { 1 });
+                assert_eq!(
+                    lines[0]["message"]["tool_calls"][0]["function"]["name"],
+                    "f"
+                );
+                if stream {
+                    assert_eq!(lines[0]["done"], false);
+                    assert!(lines[0].get("done_reason").is_none());
+                }
+                let last = lines.last().unwrap();
+                assert_eq!(last["done"], true);
+                assert_eq!(last["done_reason"], expected);
+                assert_eq!(last["eval_count"], 8);
+            }
+        }
     }
 }

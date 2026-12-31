@@ -108,8 +108,10 @@ fn chat_stream_to_sse(
                 None,
             )
         },
-        move || {
-            let finish = if saw_tool_calls_final.load(std::sync::atomic::Ordering::Relaxed) {
+        move |reason| {
+            let finish = if reason == crate::daemon::protocol::FinishReason::Length {
+                "length"
+            } else if saw_tool_calls_final.load(std::sync::atomic::Ordering::Relaxed) {
                 "tool_calls"
             } else {
                 "stop"
@@ -179,6 +181,8 @@ mod tests {
             token_id: 0,
             thinking: None,
             tool_calls: None,
+            finish_reason: None,
+            completion_tokens: None,
         })
     }
 
@@ -200,5 +204,52 @@ mod tests {
         assert!(body.contains(r#""finish_reason":"stop""#), "{body}");
         assert!(body.trim_end().ends_with("data: [DONE]"), "{body}");
         assert!(!body.contains(r#""error""#), "{body}");
+    }
+
+    #[tokio::test]
+    async fn final_reason_covers_text_tools_and_empty_replies() {
+        use crate::daemon::protocol::{FinishReason, FunctionCallDelta, ToolCallDelta};
+        for (reason, has_calls, expected) in [
+            (FinishReason::Stop, false, "stop"),
+            (FinishReason::Stop, true, "tool_calls"),
+            (FinishReason::Length, false, "length"),
+            (FinishReason::Length, true, "length"),
+        ] {
+            let mut first = chunk("Hi").unwrap();
+            if has_calls {
+                first.tool_calls = Some(vec![ToolCallDelta {
+                    index: 0,
+                    id: Some("call_1".into()),
+                    call_type: Some("function".into()),
+                    function: Some(FunctionCallDelta {
+                        name: Some("f".into()),
+                        arguments: Some("{}".into()),
+                    }),
+                }]);
+            }
+            let body = body(vec![
+                Ok(first),
+                Ok(StreamChunk::finished("id".into(), reason, 7)),
+            ])
+            .await;
+            let chunks: Vec<serde_json::Value> = body
+                .lines()
+                .filter_map(|line| line.strip_prefix("data: "))
+                .filter(|line| *line != "[DONE]")
+                .map(|line| serde_json::from_str(line).unwrap())
+                .collect();
+            assert_eq!(chunks.len(), 2, "{body}");
+            assert_eq!(chunks[0]["choices"][0]["delta"]["content"], "Hi");
+            assert!(chunks[0]["choices"][0]["finish_reason"].is_null());
+            assert_eq!(chunks[1]["choices"][0]["finish_reason"], expected);
+            assert!(body.trim_end().ends_with("data: [DONE]"), "{body}");
+        }
+        let body = body(vec![Ok(StreamChunk::finished(
+            "id".into(),
+            FinishReason::Length,
+            0,
+        ))])
+        .await;
+        assert!(body.contains(r#""finish_reason":"length""#), "{body}");
     }
 }
