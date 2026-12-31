@@ -4,7 +4,6 @@
 //! (newline-delimited JSON) instead of SSE, matching Ollama's API format.
 
 use axum::{
-    async_trait,
     body::{Body, Bytes},
     extract::{FromRequest, Json, Request, State},
     response::{IntoResponse, Response},
@@ -207,7 +206,6 @@ pub struct OllamaVersionResponse {
 /// this instead. Invalid JSON gets a 400 with Ollama's `{"error": ...}` body.
 pub struct OllamaJson<T>(pub T);
 
-#[async_trait]
 impl<T, S> FromRequest<S> for OllamaJson<T>
 where
     T: serde::de::DeserializeOwned,
