@@ -240,53 +240,42 @@ impl AudioConverter {
 
         #[cfg(feature = "format-conversion")]
         {
+            use rubato::audioadapter_buffers::direct::InterleavedSlice;
             use rubato::{
-                Resampler, SincFixedIn, SincInterpolationParameters, SincInterpolationType,
+                Async, FixedAsync, Resampler, SincInterpolationParameters, SincInterpolationType,
                 WindowFunction,
             };
 
             let params = SincInterpolationParameters {
                 sinc_len: 256,
-                f_cutoff: 0.95,
+                f_cutoff: Some(0.95),
                 interpolation: SincInterpolationType::Linear,
                 oversampling_factor: 256,
                 window: WindowFunction::BlackmanHarris2,
             };
 
-            let mut resampler = SincFixedIn::<f32>::new(
+            let channels = channels as usize;
+            let frames = input_data.len() / channels;
+
+            let mut resampler = Async::<f32>::new_sinc(
                 output_rate as f64 / input_rate as f64,
                 2.0,
-                params,
-                input_data.len(),
-                channels as usize,
+                &params,
+                1024,
+                channels,
+                FixedAsync::Input,
             )
             .map_err(|e| MullamaError::ConfigError(format!("Resampler error: {}", e)))?;
 
-            // Convert to channel-interleaved format expected by rubato
-            let mut channel_data =
-                vec![vec![0.0f32; input_data.len() / channels as usize]; channels as usize];
+            // rubato reads the interleaved samples directly; a trailing partial frame is dropped.
+            let input =
+                InterleavedSlice::new(&input_data[..frames * channels], channels, frames)
+                    .map_err(|e| MullamaError::ConfigError(format!("Resampler input: {}", e)))?;
 
-            for (i, sample) in input_data.iter().enumerate() {
-                let channel = i % channels as usize;
-                let frame = i / channels as usize;
-                if frame < channel_data[channel].len() {
-                    channel_data[channel][frame] = *sample;
-                }
-            }
-
-            let output_channels = resampler
-                .process(&channel_data, None)
-                .map_err(|e| MullamaError::ConfigError(format!("Resampling failed: {}", e)))?;
-
-            // Convert back to interleaved format
-            let mut output = Vec::new();
-            let output_len = output_channels[0].len();
-
-            for frame in 0..output_len {
-                for channel in output_channels.iter().take(channels as usize) {
-                    output.push(channel[frame]);
-                }
-            }
+            let output = resampler
+                .process_all(&input, frames, None)
+                .map_err(|e| MullamaError::ConfigError(format!("Resampling failed: {}", e)))?
+                .take_data();
 
             Ok(output)
         }
