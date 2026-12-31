@@ -62,7 +62,10 @@ use {
         traits::{DeviceTrait, HostTrait, StreamTrait},
         BufferSize, Device, Host, SampleRate, Stream as CpalStream, StreamConfig,
     },
-    ringbuf::{HeapConsumer, HeapProducer, HeapRb},
+    ringbuf::{
+        traits::{Producer, Split},
+        HeapCons, HeapProd, HeapRb,
+    },
 };
 
 /// Configuration for real-time audio streaming
@@ -289,10 +292,10 @@ pub struct StreamingAudioProcessor {
 
     // Ring buffer for audio data
     #[cfg(feature = "streaming-audio")]
-    audio_producer: Option<HeapProducer<f32>>,
+    audio_producer: Option<HeapProd<f32>>,
 
     #[cfg(feature = "streaming-audio")]
-    audio_consumer: Option<HeapConsumer<f32>>,
+    audio_consumer: Option<HeapCons<f32>>,
 
     // Processing state
     is_recording: Arc<RwLock<bool>>,
@@ -553,7 +556,7 @@ impl StreamingAudioProcessor {
     #[cfg(feature = "streaming-audio")]
     fn process_audio_callback(
         data: &[f32],
-        producer: &mut HeapProducer<f32>,
+        producer: &mut HeapProd<f32>,
         config: &AudioStreamConfig,
         sender: &mpsc::UnboundedSender<AudioChunk>,
         metrics: &Arc<RwLock<StreamingMetrics>>,
