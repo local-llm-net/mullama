@@ -95,9 +95,9 @@ impl WebSocketServer {
     pub fn create_router(&self) -> Router {
         Router::new()
             .route("/ws", get(websocket_handler))
-            .route("/ws/chat/:room_id", get(chat_websocket_handler))
+            .route("/ws/chat/{room_id}", get(chat_websocket_handler))
             .route("/ws/audio", get(audio_websocket_handler))
-            .route("/ws/stream/:session_id", get(stream_websocket_handler))
+            .route("/ws/stream/{session_id}", get(stream_websocket_handler))
             .with_state(AppState {
                 connections: self.connections.clone(),
                 model: self.model.clone(),
@@ -713,7 +713,7 @@ async fn handle_websocket(socket: WebSocket, state: AppState, connection_type: C
             _ = ping_interval.tick() => {
                 let ping_msg = WSMessage::Ping;
                 if let Ok(ping_json) = serde_json::to_string(&ping_msg) {
-                    if sender_ws.send(Message::Text(ping_json)).await.is_err() {
+                    if sender_ws.send(Message::Text(ping_json.into())).await.is_err() {
                         break;
                     }
                 }
